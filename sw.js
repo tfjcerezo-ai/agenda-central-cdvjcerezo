@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agenda-cdv-v90';
+const CACHE_NAME = 'agenda-cdv-v91';
 const ASSETS = ['/'];
 
 self.addEventListener('install', e => {
