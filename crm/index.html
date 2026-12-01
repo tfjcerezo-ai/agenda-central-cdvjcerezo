@@ -909,7 +909,7 @@ function infoReunionLead(l) {
 function tarjeta(l) {
   return `<div class="lead" role="button" tabindex="0" data-lead="${l.id}" draggable="true" title="Pulsa para abrir · arrastra para cambiar de etapa" style="border-left:3px solid ${colorProy(l.proyecto_id)};cursor:grab">
     <span class="lead-sup"><span class="avatar">${iniciales(l.empresa)}</span><span class="lead-nom"><b>${esc(l.empresa)}</b><small>${esc(l.contacto || "Sin contacto")}</small></span><span class="prob">${PROB[l.etapa] || 0} %</span></span>
-    <span class="lead-serv"><span>${etiquetaProy(l.proyecto_id)}</span> ${pildoraPrio(l.prioridad)}${l.origen ? ` <span class="pildora p-neutro" title="Origen del lead">${esc(l.origen)}</span>` : ""}${marcaCerezus(l)}${linkedinDe(l) ? ` <span title="Tiene LinkedIn" style="font-size:11px;font-weight:700;color:#4a90d9">in</span>` : ""}</span>
+    <span class="lead-serv"><span>${etiquetaProy(l.proyecto_id)}</span> ${pildoraPrio(l.prioridad)}${l.origen ? ` <span class="pildora p-neutro" title="Origen del lead">${esc(l.origen)}</span>` : ""}${verifDe(l) && !PASOS_VERIF.every(([k]) => verifDe(l).pasos && verifDe(l).pasos[k]) ? ` <span class="pildora p-mal" title="Posible pedido fraudulento: protocolo de verificación pendiente">⚠ Verificar</span>` : ""}${marcaCerezus(l)}${linkedinDe(l) ? ` <span title="Tiene LinkedIn" style="font-size:11px;font-weight:700;color:#4a90d9">in</span>` : ""}</span>
     ${tagsProd(l.productos)}${l.interes ? `<span style="display:block;margin-top:4px">${pildoraInteres(l.interes)}</span>` : ""}${l.etapa === GANADO && propuestasEnCurso(l).length ? `<span class="pildora p-aviso" style="display:inline-block;margin-top:4px">Propuesta en curso</span>` : ""}${otrosDelCliente(l).length ? `<span style="display:block;margin-top:4px;font-size:11px;color:var(--texto3)">+${otrosDelCliente(l).length} oportunidad${otrosDelCliente(l).length > 1 ? "es" : ""} con este cliente</span>` : ""}
     ${l.etapa === "Reunión" ? infoReunionLead(l) : ""}
     <span class="lead-inf">${valorDoble(l)}<span class="paso ${estadoPaso(l.proximo_paso_fecha)}">${esc(l.proximo_paso || "Sin próximo paso")}${l.proximo_paso_fecha ? " · " + rel(l.proximo_paso_fecha) : ""}</span></span>
@@ -1540,7 +1540,72 @@ function repartoPedido(d) {
   return {grupos, sinRef, difPrecio};
 }
 
-function revisarPedidoWeb(d, pwId) {
+/* ===== Protocolo antifraude de pedidos web ===== */
+const IMPORTE_ALERTA = 20000; // € sin IVA: por encima, aviso
+const PASOS_VERIF = [
+  ["fuente", "Fuente del mensaje: el correo y el dominio coinciden con la web oficial de la empresa"],
+  ["empresa", "La empresa existe: registro oficial (CIF, ABN, VAT…), web oficial y actividad real"],
+  ["persona", "La persona existe y trabaja ahí: llamada a la centralita de su web oficial (nunca al teléfono del pedido) o perfil verificable"],
+  ["respuesta", "Verificación enviada al cliente y respondida con datos comprobables antes de enviar presupuesto"]];
+const FRASES_FRAUDE = /procurement|sourcing suppliers|appropriate contact|kindly|revert back|teams meeting|purchasing manager|dear sir|strong fit|request a quotation/i;
+const PAISES_EXT = /australia|sydney|melbourne|nsw|usa|united states|u\.s\.a|canada|united kingdom|\buk\b|london|dubai|uae|nigeria|ghana|china|hong kong|singapore|india|malaysia|south africa|new zealand|mexico|brasil|brazil|turkey|qatar|saudi/i;
+function riesgoPedido(d, tot) {
+  const c = d.cliente || {}, m = [];
+  const tel = String(c.telefono || "").replace(/[\s().-]/g, "");
+  if (!String(c.cif || "").trim()) m.push("No da CIF/NIF");
+  if (PAISES_EXT.test(c.entrega || "")) m.push("Entrega fuera de España y Portugal");
+  if (/^(\+|00)/.test(tel) && !/^(\+|00)(34|351)/.test(tel)) m.push("Teléfono extranjero");
+  if (tot > IMPORTE_ALERTA) m.push(`Importe alto para un cliente nuevo (${eur(tot)} sin IVA)`);
+  if (FRASES_FRAUDE.test(c.observaciones || "")) m.push("El mensaje es una petición de contacto típica de estafas, no un pedido");
+  if (d.idioma && !["es", "pt"].includes(d.idioma)) m.push("Pedido hecho en otro idioma (" + d.idioma + ")");
+  const nuevo = !leads.some(x => (c.correo && String(x.email || "").toLowerCase() === String(c.correo).toLowerCase()));
+  return m.length && nuevo ? m : m.length >= 2 ? m : [];
+}
+const verifDe = (l) => (l.extra && l.extra.verificacion) || null;
+function bloqueVerificacion(l) {
+  const v = verifDe(l); if (!v) return "";
+  const ok = PASOS_VERIF.every(([k]) => v.pasos && v.pasos[k]);
+  return `<div class="bloque" style="padding:12px 14px;border:1px solid ${ok ? "var(--ok,#3a9a5b)" : "var(--mal)"}"><div class="etiq" style="margin-bottom:6px;color:${ok ? "inherit" : "var(--mal)"}">${ok ? "✓ Cliente verificado" : "⚠ Posible pedido fraudulento · protocolo de verificación"}</div>
+    ${v.motivos && v.motivos.length ? `<p style="font-size:12.5px;margin:0 0 8px;color:var(--texto2)">Motivos del aviso: ${v.motivos.map(esc).join(" · ")}</p>` : ""}
+    ${PASOS_VERIF.map(([k, t]) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:4px 0;cursor:pointer"><input type="checkbox" data-verif="${k}" ${v.pasos && v.pasos[k] ? "checked" : ""} style="width:auto;margin-top:3px"> <span>${esc(t)}${v.pasos && v.pasos[k] ? ` <small style="color:var(--texto3)">· ${esc(fF(v.pasos[k]))}</small>` : ""}</span></label>`).join("")}
+    <p style="font-size:12px;color:var(--texto3);margin:6px 0 0">${ok ? "Protocolo completado." : "No envíes presupuesto ni pedido al fabricante hasta marcar los cuatro pasos."}</p>
+    ${ok && v.pedido_web_id && !presupuestos.some(z => z.pedido_web_id === v.pedido_web_id) ? `<button class="btn btn-oro" type="button" data-verif-pedido="${v.pedido_web_id}" style="margin-top:8px">Revisar y confirmar el pedido web</button>` : ""}</div>`;
+}
+function enlazarVerificacion(capa, l) {
+  capa.querySelectorAll("[data-verif-pedido]").forEach(b => b.onclick = async () => {
+    const {data: p, error} = await sb.from("crm_pedidos_web").select("*").eq("id", +b.dataset.verifPedido).single();
+    if (error || !p) return aviso("No encuentro el pedido web", true);
+    revisarPedidoWeb(Object.assign({origen: "web"}, p.datos, {fecha: String(p.recibido).slice(0, 10)}), p.id, true);
+  });
+  capa.querySelectorAll("[data-verif]").forEach(ch => ch.onchange = async () => {
+    const v = {...verifDe(l)}; v.pasos = {...(v.pasos || {})};
+    if (ch.checked) v.pasos[ch.dataset.verif] = fechaISO(new Date()); else delete v.pasos[ch.dataset.verif];
+    try { await sb.from("crm_actividad").insert({lead_id: l.id, autor_id: yo.id, tipo: "nota", texto: (ch.checked ? "✓ Verificación: " : "Verificación desmarcada: ") + PASOS_VERIF.find(p => p[0] === ch.dataset.verif)[1]});
+      await guardarExtra(l, {verificacion: v}, ch.checked ? "Paso de verificación marcado" : "Paso desmarcado"); } catch (e) { fallo(e, "No se pudo guardar"); }
+  });
+}
+async function pasarAVerificacion(d, pwId, motivos, tot) {
+  const c = d.cliente || {};
+  const ex = leads.find(x => c.correo && String(x.email || "").toLowerCase() === String(c.correo).toLowerCase());
+  const verificacion = {fecha: fechaISO(new Date()), motivos, pasos: {}, pedido_web_id: pwId || null};
+  let l = ex;
+  if (ex) { await guardarExtraSinAbrir(ex, {verificacion}); }
+  else {
+    const {data, error} = await sb.from("crm_leads").insert({proyecto_id: proyectos.some(p => p.id === "induvec") ? "induvec" : Object.keys(FAB_PEDIDO)[0], empresa: c.empresa || c.nombre || "Sin nombre", contacto: c.nombre || null, telefono: c.telefono || null, email: c.correo || null, cif: c.cif || null,
+      origen: "Pedido web Induvec", etapa: "Propuesta", prioridad: "alta", valor: Math.round(tot * 100) / 100, closer_id: yo.id, creado_por: yo.id, proximo_paso: "Protocolo antifraude: verificar fuente, empresa y persona y enviar verificación antes de presupuestar", proximo_paso_fecha: fechaISO(new Date()), extra: {verificacion}}).select().single();
+    if (error) return "No se pudo crear el cliente: " + error.message;
+    l = data; leads.unshift(l);
+  }
+  await sb.from("crm_actividad").insert({lead_id: l.id, autor_id: yo.id, tipo: "nota", texto: `⚠ Pedido web de ${eur(tot)} sin IVA en verificación por posible fraude (${motivos.join("; ")}). No se ha creado propuesta, venta ni pedido al fabricante.${c.observaciones ? " Mensaje: " + String(c.observaciones).slice(0, 400) : ""}`});
+  if (pwId) { await sb.from("crm_pedidos_web").update({estado: "procesado", procesado: new Date().toISOString()}).eq("id", pwId); }
+  return null;
+}
+async function guardarExtraSinAbrir(l, cambios) {
+  const {data, error} = await sb.from("crm_leads").update({extra: {...(l.extra || {}), ...cambios}}).eq("id", l.id).select().single();
+  if (error) throw error; Object.assign(l, data);
+}
+
+function revisarPedidoWeb(d, pwId, verificado) {
   const c = d.cliente || {}; const {grupos, sinRef, difPrecio} = repartoPedido(d);
   const proys = Object.keys(grupos);
   const tabla = (proy) => { const f = FAB_PEDIDO[proy], ls = grupos[proy], t = totalesPresu(ls, proy);
@@ -1549,7 +1614,12 @@ function revisarPedidoWeb(d, pwId) {
       ${ls.map(li => `<tr><td>${esc(li.web)}</td><td>${esc(li.ref)}</td><td>${esc(li.nombre)}</td><td class="num">${li.piezas_txt ? esc(li.piezas_txt) : (+li.cantidad).toLocaleString("es-ES") + " " + esc(li.unidad)}</td><td class="num">${eur(li.precio)}${li.piezas_txt ? `<small style="display:block;color:var(--texto3)">${eur(li.precio_m)}/m</small>` : ""}</td><td class="num"><b>${eur(li.cantidad * li.precio)}</b></td></tr>`).join("")}
       </tbody></table><div class="fila-liq"><span>Subtotal ${esc(f.corto)} (sin IVA)</span><b>${eur(t.sub)}</b></div>`; };
   const tot = proys.reduce((s, p) => s + totalesPresu(grupos[p], p).sub, 0);
-  modal(`<h3>Pedido web${d.hora ? " · " + esc(fDMAp(d.fecha)) + " " + esc(d.hora) : ""}</h3>
+  const riesgo = verificado ? [] : riesgoPedido(d, tot);
+  const avisoFraude = riesgo.length ? `<div style="border:2px solid var(--mal);border-radius:10px;padding:12px 14px;margin:0 0 12px;background:rgba(220,60,60,.08)"><b style="color:var(--mal)">⚠ POSIBLE PEDIDO FRAUDULENTO</b><ul style="margin:6px 0;padding-left:18px;font-size:12.5px">${riesgo.map(m => `<li>${esc(m)}</li>`).join("")}</ul>
+    <div style="font-size:12.5px;margin:6px 0 4px"><b>Protocolo antes de confirmar:</b></div>${PASOS_VERIF.map(([k, t]) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;margin:3px 0;cursor:pointer"><input type="checkbox" data-pwverif="${k}" style="width:auto;margin-top:2px"> <span>${esc(t)}</span></label>`).join("")}
+    <p style="font-size:12px;margin:6px 0 8px;color:var(--texto2)">Lo normal es <b>no confirmar</b>: pásalo a verificación. Se crea el cliente en Propuesta con el protocolo en su ficha, sin propuesta, sin venta y sin pedido al fabricante.</p>
+    <button type="button" class="btn btn-oro" id="pw-a-verif">Pasar a verificación (no confirmar)</button></div>` : "";
+  modal(`<h3>Pedido web${d.hora ? " · " + esc(fDMAp(d.fecha)) + " " + esc(d.hora) : ""}</h3>${avisoFraude}
     <div class="rejilla-campos">
       <div class="campo"><label for="pw-empresa">Empresa</label><input id="pw-empresa" value="${esc(c.empresa || c.nombre || "")}"></div>
       <div class="campo"><label for="pw-cif">CIF/NIF</label><input id="pw-cif" value="${esc(c.cif || "")}"></div>
@@ -1566,6 +1636,7 @@ function revisarPedidoWeb(d, pwId) {
     <p style="font-size:12.5px;color:var(--texto3)">Al confirmar se crea el cliente con una oportunidad ganada por fabricante, su propuesta aceptada y la venta. Los pedidos quedan en «PDF por enviar».</p>`,
   async () => {
     if (!proys.length) return "No hay líneas que se puedan pedir.";
+    if (riesgo.length && !PASOS_VERIF.every(([k]) => { const x = document.querySelector(`[data-pwverif="${k}"]`); return x && x.checked; })) return "Posible pedido fraudulento: marca los cuatro pasos del protocolo antes de confirmar, o pulsa «Pasar a verificación».";
     const cli = {empresa: $("#pw-empresa").value.trim(), cif: $("#pw-cif").value.trim(), contacto: $("#pw-contacto").value.trim(), telefono: $("#pw-tel").value.trim(), email: $("#pw-email").value.trim(), entrega: $("#pw-entrega").value.trim(), observaciones: $("#pw-obs").value.trim()};
     if (!cli.empresa) return "Falta el nombre de la empresa.";
     const e = await generarPedidos(cli, grupos, d, pwId); if (e) return e;
@@ -1573,6 +1644,7 @@ function revisarPedidoWeb(d, pwId) {
     render();
   }, "Confirmar y generar pedidos");
   const caja = $(".modal-caja"); if (caja) caja.style.maxWidth = "860px";
+  const bv = document.getElementById("pw-a-verif"); if (bv) bv.onclick = async () => { bv.disabled = true; const e = await pasarAVerificacion(d, pwId, riesgo, tot); if (e) { bv.disabled = false; return aviso(e, true); } pedidosWeb = pedidosWeb.filter(x => x.id !== pwId); cerrarCapa(); aviso("Pasado a verificación: cliente creado en Propuesta, sin venta ni pedido"); render(); };
 }
 
 async function generarPedidos(cli, grupos, d, pwId) {
@@ -2036,7 +2108,7 @@ const ENCAJES = ["Muy alto", "Alto", "Medio-alto", "Medio", "Bajo", "Por verific
 const ESTADOS_PERS = ["pendiente", "contactado", "reunión", "descartado"];
 const cerezusDe = (l) => (l.extra && l.extra.cerezus) || null;
 const personasDe = (l) => (l.extra && Array.isArray(l.extra.personas)) ? l.extra.personas : [];
-const CLAVES_PROPIAS = ["linkedin", "cerezus", "personas"];
+const CLAVES_PROPIAS = ["linkedin", "cerezus", "personas", "verificacion"];
 const marcaCerezus = (l) => cerezusDe(l) ? ` <span class="pildora" title="Cualificado por CEREZUS" style="background:rgba(201,162,39,.15);color:var(--oro);border:1px solid rgba(201,162,39,.45)">✓ CEREZUS${cerezusDe(l).fecha ? " · " + fF(cerezusDe(l).fecha) : ""}</span>` : "";
 let soloCerezus = false;
 const DATOS_EMP = [["actividad", "Actividad"], ["ambito", "Ámbito"], ["sede", "Sede"], ["delegaciones", "Delegaciones"], ["vehiculos", "Vehículos"], ["plantilla", "Plantilla"], ["web", "Web"], ["linkedin", "LinkedIn"]];
@@ -2184,6 +2256,7 @@ async function abrirLead(id) { ultActCargado = 0;
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="entrada" id="hecho-accion" placeholder="Siguiente paso (opcional): Enviar propuesta, Llamar…" style="flex:2;min-width:160px"><input class="entrada" type="date" id="hecho-fecha" style="flex:1;min-width:130px"><button class="btn btn-oro" type="submit">Guardar</button></div>
       </form>
       <form class="paso-form" id="f-paso"><input class="entrada" id="paso-accion" aria-label="Acción" value="${esc(l.proximo_paso || "Llamar")}"><input class="entrada" type="date" id="paso-fecha" aria-label="Fecha" value="${l.proximo_paso_fecha || ""}"><button class="btn" type="submit">Programar</button></form></div>
+    ${bloqueVerificacion(l)}
     ${bloqueCliente}
     ${bloqueCerezus(l)}
     ${bloquePersonas(l)}
@@ -2231,6 +2304,7 @@ async function abrirLead(id) { ultActCargado = 0;
   $("#reunion-lead").onclick = () => editarReunion(null, {lead_id: l.id});
   enlazarEntregasFicha();
   enlazarCerezus(capa, l);
+  enlazarVerificacion(capa, l);
   const nc = $("#nueva-compra"); if (nc) nc.onclick = () => editarCompra(l, null);
   const np = $("#nuevo-presupuesto"); if (np) np.onclick = () => editarPresupuesto(l, null);
   capa.querySelectorAll("[data-presupuesto]").forEach(b => b.onclick = () => editarPresupuesto(l, +b.dataset.presupuesto));
