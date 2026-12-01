@@ -493,7 +493,7 @@ function valorDoble(l) {
   const neg = enNegociacion(l);
   return `<span class="valor" style="display:flex;flex-direction:column;line-height:1.25">${neg ? `<span>${eur(neg)} <small style="font-weight:400;color:var(--texto3)">en negociación</small></span>` : `<span style="color:var(--texto3);font-weight:400">Sin negociación abierta</span>`}<small style="font-weight:400;color:var(--texto2)">Comprado: ${eur(tc)}</small></span>`;
 }
-const totalComprado = (l) => r2(compras.filter(c => c.lead_id === l.id).reduce((s, c) => s + (+c.importe || 0), 0));
+const totalComprado = (l) => r2(compras.filter(c => c.lead_id === l.id && c.estado !== "anulado").reduce((s, c) => s + (+c.importe || 0), 0));
 function ventasDeLead(l) { const k = normEmp(l.empresa); return ventas.filter(v => normEmp(v.cliente) === k && proyDeVenta(v) === l.proyecto_id); }
 function comprasDe(leadsLista) {
   const out = [];
