@@ -924,8 +924,11 @@ function ventasGanadas() {
   return ventas.filter(v => pasaFiltro(proyDeVenta(v), filtroProy))
     .filter(v => filtroPersona === "todos" || (nomFiltro && repartoVenta(v).some(p => p.nombre.toLowerCase() === nomFiltro)))
     .filter(v => !q || String(v.cliente || "").toLowerCase().includes(q))
-    .filter(v => !yaLead.has(normEmp(v.cliente) + "|" + proyDeVenta(v)));
+    .filter(v => !yaLead.has(normEmp(v.cliente) + "|" + proyDeVenta(v)))
+    .filter(v => !ventaAnulada(v));
 }
+/* Venta de una compra anulada (p. ej. pedido en verificación por posible fraude): no sale como ganada */
+const ventaAnulada = (v) => /^ANULADA/i.test(String((v._raw || v).notas || "")) || (v.crm_compra_id && (compras.find(c => c.id === v.crm_compra_id) || {}).estado === "anulado");
 function tarjetaVenta(v) {
   const id = proyDeVenta(v), e = ESTADO_VENTA[v.estado] || [v.estado, "p-neutro"];
   const closers = [v.closer, v.closer2].filter(Boolean).join(" + ");
