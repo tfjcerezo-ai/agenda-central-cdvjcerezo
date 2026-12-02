@@ -486,7 +486,11 @@ function escalarVenta(v) {
 const otrosDelCliente = (l) => leads.filter(x => x.id !== l.id && normEmp(x.empresa) === normEmp(l.empresa));
 const ventasDelCliente = (l) => veVentas() ? ventas.filter(v => normEmp(v.cliente) === normEmp(l.empresa)) : [];
 const propuestasEnCurso = (l) => presupuestos.filter(p => p.lead_id === l.id && (p.estado === "enviado" || p.estado === "borrador") && !compraDePresu(p.id));
-const enNegociacion = (l) => r2(propuestasEnCurso(l).reduce((s, p) => s + (+p.subtotal || 0), 0));
+/* Propuestas alternativas (variantes): las que llevan en las condiciones «Variante: <grupo>» cuentan una sola vez, por la de importe más bajo */
+const grupoVariante = (p) => { const m = /(?:^|\n)\s*Variante:\s*([^\n·]+)/i.exec(p.notas || ""); return m ? m[1].trim().toLowerCase() : null; };
+const enNegociacion = (l) => { const g = {}; let s = 0;
+  propuestasEnCurso(l).forEach(p => { const k = grupoVariante(p), v = +p.subtotal || 0; if (!k) s += v; else g[k] = g[k] == null ? v : Math.min(g[k], v); });
+  return r2(s + Object.values(g).reduce((a, b) => a + b, 0)); };
 // Valor que se ve en la tarjeta: arriba lo que se negocia ahora; abajo lo ya comprado (clientes que repiten)
 function valorDoble(l) {
   const tc = totalComprado(l); if (!tc) return `<span class="valor">${+l.valor ? eur(l.valor) : "—"}</span>`;
