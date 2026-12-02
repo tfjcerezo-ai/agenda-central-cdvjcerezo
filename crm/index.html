@@ -1107,6 +1107,9 @@ function comisionPrevista(p, l) {
   if (!l || !veNeta(l.proyecto_id)) return null;
   const t = totalesPresu(p.lineas || [], l.proyecto_id); if (!t.conNeta) return null;
   const nom = (id, def) => { const n = id ? nomPersona(id) : ""; return (n && n !== "—" ? n : def).split(" ")[0]; };
+  /* José Bernad, CAYFI e Induvec: la comisión se reparte siempre a medias entre Javier y Koenraad (como la venta) */
+  if (["jose-bernad", "cayfi", "induvec"].includes(l.proyecto_id) || ["jose-bernad", "cayfi"].includes(p.proyecto_id))
+    return {total: t.comision, reparto: [["Javier", r2(t.comision / 2)], ["Koenraad", r2(t.comision - r2(t.comision / 2))]], sinNeta: t.sinNeta};
   const reparto = l.closer_id && l.setter_id && l.closer_id !== l.setter_id
     ? [[nom(l.closer_id, "Closer"), r2(t.comision / 2)], [nom(l.setter_id, "Setter"), r2(t.comision / 2)]]
     : [[nom(l.closer_id || l.setter_id, "Comercial"), t.comision]];
