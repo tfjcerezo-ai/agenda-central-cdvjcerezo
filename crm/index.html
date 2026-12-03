@@ -2144,7 +2144,7 @@ function bloqueCerezus(l) {
     ${inf.pregunta_clave ? `<div><div class="etiq" style="margin-bottom:4px">Pregunta clave</div><div style="font-size:13px">${esc(inf.pregunta_clave)}</div></div>` : ""}
     ${inf.siguiente_accion ? `<div><div class="etiq" style="margin-bottom:4px">Siguiente acción</div><div style="font-size:13px">${esc(inf.siguiente_accion)}</div></div>` : ""}
     ${inf.notas ? `<div><div class="etiq" style="margin-bottom:4px">Notas</div><div style="font-size:13px;white-space:pre-wrap">${esc(inf.notas)}</div></div>` : ""}
-    <div class="filtros"><button class="btn" type="button" id="cz-pegar">📋 Pegar / editar informe</button>${c ? `<button class="btn-texto" type="button" id="cz-quitar" style="color:var(--mal)">Quitar marca CEREZUS</button>` : ""}</div>
+    <div class="filtros">${["induvec", "jose-bernad", "cayfi"].includes(l.proyecto_id) ? `<button class="btn btn-oro" type="button" id="cz-pedir" title="Copia la petición y abre CEREZUS en ChatGPT">🔎 Pedir informe CEREZUS</button>` : ""}<button class="btn" type="button" id="cz-pegar">📋 Pegar / editar informe</button>${c ? `<button class="btn-texto" type="button" id="cz-quitar" style="color:var(--mal)">Quitar marca CEREZUS</button>` : ""}</div>
     </div></details>`;
 }
 function bloquePersonas(l) {
@@ -2193,6 +2193,27 @@ function enlazarCerezus(capa, l) {
   });
   const bq = capa.querySelector("#cz-quitar"); if (bq) bq.onclick = async () => { if (!confirm("¿Quitar la marca CEREZUS y el informe de esta ficha? (las personas de contacto se quedan)")) return; try { await guardarExtra(l, {cerezus: undefined}, "Marca CEREZUS quitada"); } catch (e) { fallo(e, "No se pudo guardar"); } };
   const bp = capa.querySelector("#cz-pegar"); if (bp) bp.onclick = () => pegarInforme(l);
+  const bq2 = capa.querySelector("#cz-pedir"); if (bq2) bq2.onclick = async () => {
+    const txt = peticionCerezus(l); let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { ok = false; }
+    window.open(URL_CEREZUS, "_blank", "noopener");
+    if (ok) aviso("Petición copiada. En CEREZUS pégala (Ctrl+V) y envía; luego copia el bloque PARA EL CRM y pulsa «Pegar / editar informe».");
+    else { prompt("Copia esta petición y pégala en CEREZUS:", txt); }
+  };
+}
+/* Botón «Pedir informe CEREZUS»: prepara la petición con los datos de la ficha y abre CEREZUS (proyecto Induvec en ChatGPT) */
+const URL_CEREZUS = "https://chatgpt.com/g/g-p-6ade8bc7d0688191a730d82dbd88f3e6-proyecto-induvec-suministro-industrial/c/6adea32a-ab68-83eb-816d-e109fcfa10fb";
+function peticionCerezus(l) {
+  const d = (t, v) => v ? `- ${t}: ${v}\n` : "";
+  return `Cualificador CEREZUS para INDUVEC: hazme el informe de cualificación de esta empresa.\n\n`
+    + d("Empresa", l.empresa) + d("CIF", l.cif) + d("Web", l.web) + d("Ciudad", l.ciudad) + d("Dirección", l.direccion)
+    + d("Contacto", [l.contacto, l.cargo].filter(Boolean).join(", ")) + d("Origen del contacto", l.origen) + d("Lo que sabemos", l.proximo_paso)
+    + `\nNo inventes datos: lo que no esté confirmado márcalo «por verificar» y no pongas correos ni teléfonos que no tengas. No gastes créditos de Apollo sin preguntarme.\n\n`
+    + `Al final añade un bloque «PARA EL CRM» con exactamente este formato:\n\n`
+    + `- **Actividad:** …\n- **Ámbito:** …\n- **Sede:** …\n- **Delegaciones:** …\n- **Vehículos:** …\n- **Plantilla:** …\n- **Web:** …\n- **LinkedIn:** …\n\n`
+    + `| Prioridad | Nombre | Cargo | Ubicación | Correo | Teléfono |\n|---|---|---|---|---|---|\n| 1 | … | … | … | … | … |\n\n`
+    + `| Producto | Encaje | Aplicación |\n|---|---|---|\n| … | Muy alto / Alto / Medio-alto / Por verificar | … |\n\n`
+    + `- **Estrategia de entrada:** …\n- **Pregunta clave:** …\n- **Siguiente acción:** …`;
 }
 /* Lee el informe del Cualificador: acepta JSON ({cerezus, personas}) o el texto con tablas en Markdown */
 function leerInforme(txt) {
