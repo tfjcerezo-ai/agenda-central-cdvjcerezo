@@ -2207,7 +2207,7 @@ function peticionCerezus(l) {
   const d = (t, v) => v ? `- ${t}: ${v}\n` : "";
   return `Cualificador CEREZUS para INDUVEC: hazme el informe de cualificación de esta empresa.\n\n`
     + d("Empresa", l.empresa) + d("CIF", l.cif) + d("Web", l.web) + d("Ciudad", l.ciudad) + d("Dirección", l.direccion)
-    + d("Contacto", [l.contacto, l.cargo].filter(Boolean).join(", ")) + d("Origen del contacto", l.origen) + d("Lo que sabemos", l.proximo_paso)
+    + d("Contacto", [l.contacto, l.cargo].filter(Boolean).join(", ")) + d("Origen del contacto", l.origen)
     + `\nNo inventes datos: lo que no esté confirmado márcalo «por verificar» y no pongas correos ni teléfonos que no tengas. No gastes créditos de Apollo sin preguntarme.\n\n`
     + `Al final añade un bloque «PARA EL CRM» con exactamente este formato:\n\n`
     + `- **Actividad:** …\n- **Ámbito:** …\n- **Sede:** …\n- **Delegaciones:** …\n- **Vehículos:** …\n- **Plantilla:** …\n- **Web:** …\n- **LinkedIn:** …\n\n`
