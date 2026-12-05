@@ -1,7 +1,6 @@
 // Solo lectura: devuelve asunto, destinatario, fecha y texto de los últimos correos de «Elementos enviados» de javier@induvec.com,
 // para sacar las plantillas de la campaña (doc 24, B1). Autorizado por Javi el 05/12/2026. Solo el director del CRM.
 import { ImapFlow } from "npm:imapflow@1.0.164";
-import { simpleParser } from "npm:mailparser@3.7.1";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const ORIGENES = ["https://agenda.cdvbyjcerezo.com"];
 const cors = (o: string | null) => ({ "Access-Control-Allow-Origin": o && ORIGENES.includes(o) ? o : ORIGENES[0], "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" });
@@ -24,9 +23,20 @@ Deno.serve(async (req) => {
     const out: unknown[] = [];
     try {
       const total = (imap.mailbox as { exists: number }).exists;
-      if (total) for await (const m of imap.fetch(`${Math.max(1, total - max + 1)}:*`, { source: true })) {
-        const p = await simpleParser(m.source);
-        out.push({ fecha: p.date, para: (p.to as { text?: string })?.text || "", asunto: p.subject || "", texto: String(p.text || "").slice(0, 3500), adjuntos: (p.attachments || []).map((a: { filename?: string }) => a.filename) });
+      // Primero solo la cabecera y la estructura (sin descargar adjuntos); luego, solo la parte de texto de cada correo
+      const lista: { seq: number; env: any; parte: string | null; adj: string[] }[] = [];
+      const buscar = (n: any, r: { parte: string | null; adj: string[] }) => {
+        if (!n) return; if (n.childNodes) n.childNodes.forEach((c: any) => buscar(c, r));
+        else if (n.disposition === "attachment" || n.dispositionParameters?.filename) r.adj.push(n.dispositionParameters?.filename || n.parameters?.name || "adjunto");
+        else if (!r.parte && n.type === "text/plain") r.parte = n.part || "1";
+      };
+      if (total) for await (const m of imap.fetch(`${Math.max(1, total - max + 1)}:*`, { envelope: true, bodyStructure: true })) {
+        const r = { parte: null as string | null, adj: [] as string[] }; buscar(m.bodyStructure, r); lista.push({ seq: m.seq, env: m.envelope, ...r });
+      }
+      for (const x of lista) {
+        let texto = "";
+        if (x.parte) { const { content } = await imap.download(String(x.seq), x.parte); const trozos: Uint8Array[] = []; for await (const c of content) trozos.push(c); texto = new TextDecoder().decode(await new Blob(trozos).arrayBuffer()); }
+        out.push({ fecha: x.env?.date, para: (x.env?.to || []).map((t: any) => t.address).join(", "), asunto: x.env?.subject || "", texto: texto.slice(0, 3500), adjuntos: x.adj });
       }
     } finally { lock.release(); }
     await imap.logout();
