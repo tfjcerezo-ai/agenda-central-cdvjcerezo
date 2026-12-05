@@ -2736,16 +2736,18 @@ async function sincronizarCliente(l, cambios) {
    alHecho() registra el correo en el CRM y propone mover el lead a su etapa. */
 const SEGMENTOS = ["Instalador", "Pescado", "Carne", "Congelado", "General"];
 /* Tipo de cliente por proyecto (05/12/2026). Mismo campo crm_leads.tipo_cliente para todos los proyectos; cada uno con su lista. */
-const TIPOS_INDUVEC = ["Instalador de frío", "Distribuidor", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
+const TIPOS_INDUVEC = ["Instalador de frío", "Distribuidor", "Constructora / ingeniería", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
 const TIPOS_CLIENTE = {induvec: TIPOS_INDUVEC, "jose-bernad": TIPOS_INDUVEC, cayfi: TIPOS_INDUVEC};
 const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];
 /* Ajusta un texto libre (p. ej. lo que dice CEREZUS) a la lista del proyecto */
 function tipoDeTexto(txt, proyId) {
   const t = normEmp(txt), lista = tiposDe(proyId); if (!t) return null;
   const exacto = lista.find(x => normEmp(x) === t); if (exacto) return exacto;
-  const reglas = [[/instal|montad|frigorist/, 0], [/distrib|almacen de material|mayorist/, 1], [/pesc|conserv|marisc|productos del mar|cefalopod/, 2], [/carn|matad|despiec|embutid|porcin|avicol/, 3], [/congel|helad|freez|frozen/, 4], [/logist|almacen frigor|frigorifico/, 6], [/aliment|lacte|panad|bebid|fruta|hortaliz/, 5]];
-  for (const [rx, i] of reglas) if (rx.test(t) && lista[i]) return lista[i];
-  return lista.length ? lista[lista.length - 1] : String(txt).slice(0, 80);
+  const reglas = [[/constru|ingenier|arquitect|obra/, "Constructora / ingeniería"], [/instal|montad|frigorist/, "Instalador de frío"], [/distrib|almacen de material|mayorist/, "Distribuidor"],
+    [/pesc|conserv|marisc|productos del mar|cefalopod/, "Cliente final · Pescado / conservera"], [/carn|matad|despiec|embutid|porcin|avicol/, "Cliente final · Cárnica"], [/congel|helad|freez|frozen/, "Cliente final · Congelados / helados"],
+    [/logist|almacen frigor|frigorifico/, "Cliente final · Logística / almacén frigorífico"], [/aliment|lacte|panad|bebid|fruta|hortaliz/, "Cliente final · Otra alimentaria"]];
+  if (lista.length) { for (const [rx, v] of reglas) if (rx.test(t) && lista.includes(v)) return v; return "Cliente final · Otro sector"; }
+  return String(txt).slice(0, 80);
 }
 /* Tipo de cliente para la plantilla del 1.er correo, deducido de la ficha (se puede cambiar en la ventana) */
 const segmentoDe = (l) => { const tc = String(l.tipo_cliente || "");
