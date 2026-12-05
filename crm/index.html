@@ -821,7 +821,7 @@ function enlazar(r) {
   const cg = $("#f-cat-gasto", r); if (cg) cg.onchange = () => { filtroGasto = cg.value || "todos"; render(); };
   r.querySelectorAll("[data-fcont]").forEach(b => b.onclick = () => { filtroContProy = b.dataset.fcont; render(); });
   r.querySelectorAll("[data-inf-per]").forEach(b => b.onclick = () => { infPer = b.dataset.infPer; infDesp = 0; render(); });
-  r.querySelectorAll("[data-inf-desp]").forEach(b => b.onclick = () => { const d = +b.dataset.infDesp; infDesp = d === 0 ? 0 : Math.max(0, infDesp + d); render(); });
+  r.querySelectorAll("[data-inf-desp]").forEach(b => b.onclick = () => { const d = +b.dataset.infDesp; infDesp = d === 0 ? 0 : Math.max(-1, infDesp + d); render(); });
   r.querySelectorAll("[data-inf-proy]").forEach(b => b.onclick = () => { infProy = b.dataset.infProy; render(); });
   r.querySelectorAll("[data-inf-com]").forEach(b => b.onclick = () => { infCom = b.dataset.infCom; render(); });
   r.querySelectorAll("[data-inf-xls]").forEach(b => b.onclick = excelInforme);
@@ -2723,7 +2723,8 @@ function vInforme() {
   return `<div class="cabecera"><div><h2>Informe de actividad comercial</h2><div class="sub">${inf.periodo} ${nr(inf.rg)} · comparado con ${nr(inf.rgA)} · importes sin IVA</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-inf-xls>⬇ Excel</button><button class="btn" data-inf-pdf>⬇ PDF</button><button class="btn" data-inf-mail title="Envía este informe (Excel y PDF) a javier@cdvbyjcerezo.com">✉ Enviar por correo</button><button class="btn" data-inf-recargar title="Volver a cargar la actividad">↻</button></div></div>
   <div class="filtros" style="margin-bottom:8px">${InformeCDV.PERIODOS.map(([k, t]) => `<button class="chip" data-inf-per="${k}" aria-pressed="${infPer === k}">${t}</button>`).join("")}
-    <button class="chip" data-inf-desp="1">◀ Anterior</button>${infDesp ? `<button class="chip" data-inf-desp="-1">Siguiente ▶</button><button class="chip" data-inf-desp="0">Actual</button>` : ""}</div>
+    <button class="chip" data-inf-desp="1">◀ Anterior</button>${infDesp > -1 ? `<button class="chip" data-inf-desp="-1">${infDesp === 0 ? "Próxima ▶ (para marcar objetivos)" : "Siguiente ▶"}</button>` : ""}${infDesp !== 0 ? `<button class="chip" data-inf-desp="0">Actual</button>` : ""}</div>
+  ${infDesp < 0 ? `<p class="aviso-linea" style="font-size:13px;color:var(--aviso);margin:4px 0 10px">Estás viendo un periodo que aún no ha empezado: sirve para marcar sus objetivos.</p>` : ""}
   <div class="barra-herr"><div class="izq">${chipsProyecto("inf-proy", infProy)}</div></div>
   <div class="filtros" style="margin:8px 0 14px"><button class="chip" data-inf-com="todos" aria-pressed="${infCom === "todos"}">Toda la empresa</button>${comerciales.map(p => `<button class="chip" data-inf-com="${p.id}" aria-pressed="${infCom === p.id}">${esc(p.nombre)}</button>`).join("")}</div>
   ${cuadroMando()}
@@ -2731,6 +2732,7 @@ function vInforme() {
   <div class="cifras" style="margin-bottom:14px">${conv}</div>
   <div class="tabla-env"><table><thead><tr><th>Indicador</th><th class="num">Este periodo</th>${ho ? `<th class="num">Objetivo</th><th class="num">% cumplido</th>` : ""}<th class="num">Anterior</th><th class="num">Variación</th></tr></thead><tbody>${tabla}</tbody></table></div>
   ${["semana", "mes", "trimestre"].includes(infPer) ? `<p style="font-size:13px;color:var(--texto2)">${ho ? "" : "Sin objetivos para este periodo. "}<button class="btn" data-inf-obj>🎯 ${ho ? "Cambiar" : "Marcar"} objetivos de ${inf.periodo.toLowerCase()} ${nr(inf.rg)}</button></p>` : `<p style="font-size:12px;color:var(--texto3)">Los objetivos se marcan por semana, mes o trimestre.</p>`}
+  ${evolucionInforme()}
   ${res ? `<p style="font-size:13px;color:var(--texto2)">📞 Resultado de las llamadas: ${res}</p>` : ""}${mot ? `<p style="font-size:13px;color:var(--texto2)">Motivos de pérdida: ${mot}</p>` : ""}
   ${inf.porCom.length && infCom === "todos" ? `<h3 style="margin-top:18px">Por comercial</h3><div class="tabla-env"><table><thead><tr><th>Comercial</th><th class="num">Tocados</th><th class="num">Nuevos</th><th class="num">Correos</th><th class="num">Llamadas</th><th class="num">Reuniones</th><th class="num">Propuestas</th><th class="num">Ganados</th><th class="num">Importe ganado</th></tr></thead><tbody>
     ${inf.porCom.map(([p, x]) => `<tr><td>${esc(p.nombre)}</td><td class="num">${x.tocadosN}</td><td class="num">${x.nuevos}</td><td class="num">${x.correos}</td><td class="num">${x.llamadas}</td><td class="num">${x.reuniones}</td><td class="num">${x.pzN} · ${eur(x.pzImp)}</td><td class="num">${x.ganN}</td><td class="num">${eur(x.ganImp)}</td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -2765,6 +2767,19 @@ function cuadroMando() {
   ${lista("sinseg", "⚠ Propuestas sin seguimiento", sinSeg, ([p, l]) => `<li>${enl(l)} · ${esc(p.numero || "")} · ${eur(p.subtotal)} · enviada el ${fDMA(p.fecha)}</li>`)}
   <div style="margin:12px 0 16px"><div class="etiq" style="margin-bottom:6px">Embudo actual (leads activos por etapa)</div>
     ${embudo.map(([e, n, v]) => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:3px"><span style="width:110px;flex:none">${e}</span><span style="flex:1;background:var(--fondo2, #f2f2f2);border-radius:4px;height:14px;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(n / maxN * 100)}%;background:var(--oro, #C9A227)"></span></span><span style="width:150px;flex:none;text-align:right">${n} · ${eur(v)}</span></div>`).join("")}</div>`;
+}
+/* Evolución: los 8 últimos periodos (desde el que se ve), con lo conseguido frente al objetivo de cada uno */
+function evolucionInforme() {
+  const I = InformeCDV.crear({leads, compras, presupuestos, ventas: ventas.map(v => v._raw || v), act: infDatos.act, reu: infDatos.reu, proyectos, perfiles, productos, verComisiones: esDir(), objetivos});
+  const cols = [["tocadosN", "Tocados"], ["c1", "1.er correo"], ["c2", "2.º correo"], ["c3", "3.er correo"], ["llN", "Llamadas nuevos"], ["reuniones", "Reuniones"], ["pzN", "Propuestas"], ["pzImp", "Importe prop.", 1], ["ganN", "Ganados"], ["ganImp", "Importe ganado", 1]];
+  const filas = [0, 1, 2, 3, 4, 5, 6, 7].map(i => Math.max(infDesp, 0) + i).map(d => {
+    const rg = InformeCDV.rango(infPer, d), r = I.calc(rg, infProy, infCom), ini = InformeCDV.fechaISO(rg[0]);
+    const ob = (k) => { const o = objetivos.find(x => x.periodo === infPer && String(x.inicio).slice(0, 10) === ini && x.proyecto === infProy && x.comercial === infCom && x.indicador === k); return o ? +o.valor : null; };
+    return `<tr><td style="white-space:nowrap">${InformeCDV.nomRango(rg)}</td>${cols.map(([k, , e]) => { const v = r[k], o = ob(k), c = o ? Math.round(v / o * 100) : null;
+      return `<td class="num">${e ? eur(v) : v}${o != null ? `<br><small style="color:${c >= 100 ? "var(--ok)" : c >= 70 ? "var(--aviso)" : "var(--mal)"}">${c} % de ${e ? eur(o) : o}</small>` : ""}</td>`; }).join("")}</tr>`;
+  }).join("");
+  return `<details open style="margin-top:16px"><summary><b>Evolución: últimos 8 periodos</b> <small style="color:var(--texto3)">(con el % de cada objetivo, si lo hay)</small></summary>
+    <div class="tabla-env"><table><thead><tr><th>Periodo</th>${cols.map(([, t]) => `<th class="num">${t}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div></details>`;
 }
 /* Editor de objetivos del periodo, proyecto y comercial que se están viendo */
 function editarObjetivos() {
