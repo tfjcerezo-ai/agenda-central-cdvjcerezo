@@ -70,6 +70,17 @@
       const ids = leads.filter(x => x.id === l.id || (k && normEmp(x.empresa) === k)).map(x => x.id);
       return compras.some(c => ids.includes(c.lead_id) && c.estado !== "anulado" && c.estado !== "presupuesto" && String(c.fecha || "").slice(0, 10) < f); };
 
+    /* Correos exactos: por botón o por cambio de etapa (Contactado = 1.º, Info enviada = 2.º, Seguimiento = 3.º).
+       Cada correo de cada lead cuenta una sola vez, en la fecha en que se apuntó por primera vez. */
+    const ETAPA_CORREO = {"Contactado": 1, "Info enviada": 2, "Seguimiento": 3};
+    const primerCorreo = new Map(), diasCorreo = new Set();
+    act.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach(a => {
+      let n = 0;
+      if (a.tipo === "correo") { const m = String(a.texto).match(/^([123])/); n = m ? +m[1] : 0; }
+      if (a.tipo === "etapa") { const e = etapaDeAct(a); n = e ? ETAPA_CORREO[e.etapa] || 0 : 0; }
+      if (!n) return; diasCorreo.add(a.lead_id + "|" + String(a.fecha).slice(0, 10));
+      const k = a.lead_id + "|" + n; if (!primerCorreo.has(k)) primerCorreo.set(k, a);
+    });
     function calc([ini, fin], proy, com) {
       const dentro = (f) => { if (!f) return false; const d = new Date(String(f).length === 10 ? f + "T12:00:00" : f); return d >= ini && d < fin; };
       const leadOk = (l) => l && pasaFiltro(l.proyecto_id, proy);
@@ -80,7 +91,13 @@
       act.forEach(a => {
         if (!dentro(a.fecha)) return; const l = L.get(a.lead_id); if (!leadOk(l)) return;
         if (a.tipo === "etapa") {
-          if (!delCom(l)) return; const e = etapaDeAct(a); if (!e) return;
+          const e = etapaDeAct(a); if (!e) return;
+          if (com === "todos" || a.autor_id === com) {
+            r.tocados.add(a.lead_id);
+            const n = ETAPA_CORREO[e.etapa]; if (n && primerCorreo.get(a.lead_id + "|" + n) === a) r["c" + n]++;
+            if (e.etapa === "No contesta") r.descNC++;
+          }
+          if (!delCom(l)) return;
           if (e.etapa === GANADO) { const imp = r2(compras.filter(c => c.lead_id === l.id && c.estado !== "anulado" && c.estado !== "presupuesto").reduce((s, c) => s + (+c.importe || 0), 0)) || +l.valor || 0; r.ganN++; r.ganImp += imp; r.ganados.push([l, imp, a.fecha]); }
           if (e.etapa === PERDIDO) { const imp = +l.valor || 0, m = e.motivo || "Sin motivo"; r.perN++; r.perImp += imp; r.perMot[m] = (r.perMot[m] || 0) + 1; r.perdidos.push([l, imp, m, a.fecha]); }
           if (e.etapa === NO_INTERESA) { if (e.motivo === MOT_NC_CORREO) r.descNC++; else if (e.motivo === MOT_NC_TOTAL) r.descNCDef++; else r.descOtros++; }
@@ -89,7 +106,10 @@
         if (com !== "todos" && a.autor_id !== com) return;
         const c = clasificarAct(a); if (!c) return;
         r.tocados.add(a.lead_id);
-        if (c.k === "correo") { if (c.est) { r.cEst++; r.notasEst.push(["Correo", l, a]); } else if (c.n === 1) r.c1++; else if (c.n === 2) r.c2++; else if (c.n === 3) r.c3++; else r.cSinN++; }
+        if (c.k === "correo") {
+          if (c.est) { if (!diasCorreo.has(a.lead_id + "|" + String(a.fecha).slice(0, 10))) { r.cEst++; r.notasEst.push(["Correo", l, a]); } }
+          else if (c.n && primerCorreo.get(a.lead_id + "|" + c.n) === a) r["c" + c.n]++; else if (!c.n) r.cSinN++;
+        }
         if (c.k === "llamada") { const ex = /cliente existente/.test(a.texto) || (!/cliente nuevo/.test(a.texto) && existenteEn(l, a.fecha)); if (ex) r.llE++; else r.llN++; if (c.est) { r.llEst++; r.notasEst.push(["Llamada", l, a]); } r.llRes[c.res] = (r.llRes[c.res] || 0) + 1; }
         if (c.k === "reunion") r.reuReg++;
         if (c.k === "whatsapp") r.wa++;
@@ -129,16 +149,16 @@
 
   /* Filas de la tabla principal: [clave, texto, estimado, es importe, solo empresa] o [sección] */
   const FILAS = [
-    ["Actividad"], ["tocadosN", "Leads tocados"], ["nuevos", "Leads nuevos"], ["c1", "1.er correo"], ["c2", "2.º correo"], ["c3", "3.er correo"], ["cEst", "Correos (estimado a partir de notas)", 1],
+    ["Actividad"], ["tocadosN", "Leads tocados"], ["nuevos", "Leads nuevos"], ["c1", "1.er correo (Contactado)"], ["c2", "2.º correo + catálogo (Info enviada)"], ["c3", "3.er correo (Seguimiento)"], ["cEst", "Correos (estimado a partir de notas)", 1],
     ["llN", "Llamadas a clientes nuevos"], ["llE", "Llamadas a clientes existentes"], ["llEst", "· de ellas, estimadas a partir de notas", 1], ["reuniones", "Reuniones / visitas"], ["wa", "WhatsApp enviados"],
     ["Resultados"], ["pzN", "Propuestas enviadas"], ["pzImp", "Importe de propuestas (sin IVA)", 0, 1], ["ganN", "Cierres ganados"], ["ganImp", "Importe ganado", 0, 1], ["perN", "Cierres perdidos"], ["perImp", "Importe perdido", 0, 1],
-    ["descNC", "Descartados: no contacto por correo"], ["descNCDef", "Descartados definitivos (correo + 3 llamadas)"], ["descOtros", "Otros descartes"], ["comCDV", "Comisión CDV by JCerezo", 0, 1, 1], ["comEq", "Comisiones del equipo", 0, 1]];
+    ["descNC", "Pasados a llamadas en frío (3 correos sin respuesta)"], ["descNCDef", "Descartados definitivos (correo + 3 llamadas)"], ["descOtros", "Otros descartes"], ["comCDV", "Comisión CDV by JCerezo", 0, 1, 1], ["comEq", "Comisiones del equipo", 0, 1]];
   const variacion = (a, b) => b ? Math.round((a - b) / b * 100) : (a ? null : 0);
   function filasDe(r, a, com) {
     return FILAS.filter(f => !(f[4] && com !== "todos")).map(f => f.length === 1 ? {seccion: f[0]} : {clave: f[0], texto: f[1], est: !!f[2], eur: !!f[3], actual: r[f[0]], anterior: a[f[0]], var: variacion(r[f[0]], a[f[0]])});
   }
   const txtVar = (v) => v == null ? "nuevo" : (v > 0 ? "+" : "") + v + " %";
-  const NOTA_PIE = "Correos y llamadas exactos desde el 05/12/2026 (botones del CRM); antes, estimados a partir de las notas. Ganados y perdidos por la fecha del cambio de etapa.";
+  const NOTA_PIE = "Correos contados por los cambios de etapa (Contactado, Info enviada, Seguimiento) y los botones del CRM; las notas que hablan de correos o llamadas se cuentan como estimadas. Ganados y perdidos por la fecha del cambio de etapa.";
 
   /* ===== Excel con formato de CDV by JCerezo (ExcelJS) ===== */
   async function excel(ExcelJS, inf, logoPng) {
