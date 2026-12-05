@@ -2734,7 +2734,7 @@ async function sincronizarCliente(l, cambios) {
 /* ===== MODAL ===== */
 /* B1 · Correo n de la campaña: se prepara con la plantilla y se deja en «Borradores» de javier@induvec.com (no se envía).
    alHecho() registra el correo en el CRM y propone mover el lead a su etapa. */
-const SEGMENTOS = ["Instalador", "Pescado", "Carne", "Congelado", "General"];
+const SEGMENTOS = ["Instalador", "Constructora", "Pescado", "Carne", "Congelado", "General"];
 /* Tipo de cliente por proyecto (05/12/2026). Mismo campo crm_leads.tipo_cliente para todos los proyectos; cada uno con su lista. */
 const TIPOS_INDUVEC = ["Instalador de frío", "Instalador / distribuidor", "Distribuidor", "Constructora / ingeniería", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
 const TIPOS_CLIENTE = {induvec: TIPOS_INDUVEC, "jose-bernad": TIPOS_INDUVEC, cayfi: TIPOS_INDUVEC};
@@ -2751,7 +2751,7 @@ function tipoDeTexto(txt, proyId) {
 }
 /* Tipo de cliente para la plantilla del 1.er correo, deducido de la ficha (se puede cambiar en la ventana) */
 const segmentoDe = (l) => { const tc = String(l.tipo_cliente || "");
-  if (/^Instalador|^Distribuidor/.test(tc)) return "Instalador"; if (/Pescado/.test(tc)) return "Pescado"; if (/Cárnica/.test(tc)) return "Carne"; if (/Congelados/.test(tc)) return "Congelado"; if (/^Cliente final/.test(tc)) return "General";
+  if (/^Instalador|^Distribuidor/.test(tc)) return "Instalador"; if (/^Constructora/.test(tc)) return "Constructora"; if (/Pescado/.test(tc)) return "Pescado"; if (/Cárnica/.test(tc)) return "Carne"; if (/Congelados/.test(tc)) return "Congelado"; if (/^Cliente final/.test(tc)) return "General";
   const t = normEmp([l.tipo_cliente, l.empresa, (l.extra || {})["Catálogo descargado"]].join(" "));
   return /instal|distrib|montaj|frio indus/.test(t) ? "Instalador" : /pesc|conserv|marisc|atun|pulp/.test(t) ? "Pescado" : /carn|matad|despiec|embutid|jamon|porcin|avicol|pollo/.test(t) ? "Carne" : /congel|helad|ultracon|freez|frozen/.test(t) ? "Congelado" : "General"; };
 const rellenar = (t, l) => { const nom = String(l.contacto || "").trim().split(/\s+/)[0] || "";
