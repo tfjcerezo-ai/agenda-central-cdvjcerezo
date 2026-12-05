@@ -2743,7 +2743,7 @@ const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];
 function tipoDeTexto(txt, proyId) {
   const t = normEmp(txt), lista = tiposDe(proyId); if (!t) return null;
   const exacto = lista.find(x => normEmp(x) === t); if (exacto) return exacto;
-  const reglas = [[/instal|montad|frigorist/, 0], [/distrib|almacen de material|mayorist/, 1], [/pesc|conserv|marisc/, 2], [/carn|matad|despiec|embutid|porcin|avicol/, 3], [/congel|helad|freez|frozen/, 4], [/logist|almacen frigor|frigorifico/, 6], [/aliment|lacte|panad|bebid|fruta|hortaliz/, 5]];
+  const reglas = [[/instal|montad|frigorist/, 0], [/distrib|almacen de material|mayorist/, 1], [/pesc|conserv|marisc|productos del mar|cefalopod/, 2], [/carn|matad|despiec|embutid|porcin|avicol/, 3], [/congel|helad|freez|frozen/, 4], [/logist|almacen frigor|frigorifico/, 6], [/aliment|lacte|panad|bebid|fruta|hortaliz/, 5]];
   for (const [rx, i] of reglas) if (rx.test(t) && lista[i]) return lista[i];
   return lista.length ? lista[lista.length - 1] : String(txt).slice(0, 80);
 }
