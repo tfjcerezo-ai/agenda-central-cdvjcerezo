@@ -422,7 +422,7 @@ let productos = [];
 let catalogo = [], netas = {}, presupuestos = [];   // catálogo con precios para presupuestos (neta solo director y socios)
 let compras = [];      // crm_compras: ficha de compra de los clientes (José Bernad, CAYFI…)    // crm_productos: productos que se comercializan dentro de un proyecto (p. ej. José Bernad)     // solo director: facturas emitidas por CDV by JCerezo
 let filtroVentas = "todos";
-let filtroPrio = "todas";
+let filtroPrio = "todas", filtroTipo = "todos";
 const ORDEN_PRIO = {alta: 0, media: 1, baja: 2};
 const ordenPrio = (l) => ORDEN_PRIO[l.prioridad] ?? 1;
 const linkedinDe = (l) => (l.extra && l.extra.linkedin) || "";
@@ -808,6 +808,7 @@ function enlazar(r) {
   r.querySelectorAll("[data-exportar-pipe]").forEach(b => b.onclick = () => exportarPipeline(filtrados()));
   r.querySelectorAll("[data-hoy]").forEach(b => b.onclick = () => { vistaPipe = "lista"; filtroRapido = "pendientes"; filtroEtapaLista = null; render(); });
   r.querySelectorAll("[data-fprio]").forEach(b => b.onclick = () => { filtroPrio = b.dataset.fprio; render(); });
+  const ft = r.querySelector("#f-tipo"); if (ft) ft.onchange = () => { filtroTipo = ft.value; render(); };
   r.querySelectorAll("[data-fcerezus]").forEach(b => b.onclick = () => { soloCerezus = !soloCerezus; render(); });
   r.querySelectorAll("[data-fetapa]").forEach(b => b.onclick = () => { const e = b.dataset.fetapa; filtroEtapaLista = !e || filtroEtapaLista === e ? null : e; render(); });
   r.querySelectorAll("[data-impuesto]").forEach(b => b.onclick = () => editarImpuesto(+b.dataset.impuesto));
@@ -914,6 +915,7 @@ function filtrados() {
   return leads.filter(l => pasaFiltro(l.proyecto_id, filtroProy))
     .filter(l => filtroPersona === "todos" || (filtroPersona === "sin" ? !l.closer_id && !l.setter_id : l.closer_id === filtroPersona || l.setter_id === filtroPersona))
     .filter(l => filtroPrio === "todas" || (l.prioridad || "media") === filtroPrio)
+    .filter(l => filtroTipo === "todos" || (filtroTipo === "sin" ? !l.tipo_cliente : filtroTipo === "Cliente final" ? /^Cliente final/.test(l.tipo_cliente || "") : l.tipo_cliente === filtroTipo))
     .filter(l => !soloCerezus || !!cerezusDe(l))
     .filter(l => !q || [l.empresa, l.contacto, l.email, l.telefono].join(" ").toLowerCase().includes(q));
 }
@@ -1039,7 +1041,8 @@ function vPipeline() {
   const personas = esDir() ? perfiles.filter(p => p.activo) : [];
   const conmutador = `<div class="filtros" role="group" aria-label="Vista"><button class="chip" data-vpipe="tablero" aria-pressed="${vistaPipe !== "lista"}">Tablero</button><button class="chip" data-vpipe="lista" aria-pressed="${vistaPipe === "lista"}">Lista</button></div>`;
   return `<div class="cabecera"><div><h2>Pipeline</h2><div class="sub">${Ls.filter(esActivo).length} leads abiertos${vg.length ? ` · ${vg.length} ventas cerradas` : ""} · pulsa uno para ver y actualizar</div></div><div class="filtros"><button class="btn" data-exportar-pipe title="Descarga en Excel los leads que estás viendo (con los filtros aplicados) para analizarlos">⬇ Exportar</button><button class="btn" data-hoy title="Lo que tienes que hacer hoy y lo atrasado, de todas las etapas">📞 Hoy <b>${Ls.filter(l => esActivo(l) && difDias(l.proximo_paso_fecha) !== null && difDias(l.proximo_paso_fecha) <= 0).length}</b></button>${conmutador}${esDir() ? `<button class="btn" data-importar-leads>⬆ Importar leads</button>` : ""}<button class="btn btn-oro" data-nuevo-lead>+ Nuevo lead</button></div></div>
-  <div class="barra-herr"><div class="izq">${chipsProyecto("fproy", filtroProy)}<div class="filtros" role="group" aria-label="Prioridad" style="margin-top:8px">${[["todas", "Toda prioridad"], ["alta", "Alta"], ["media", "Media"], ["baja", "Baja"]].map(([k, t]) => `<button class="chip" data-fprio="${k}" aria-pressed="${filtroPrio === k}">${k === "todas" ? t : pildoraPrio(k)}</button>`).join("")}<button class="chip" data-fcerezus aria-pressed="${soloCerezus}" title="Solo los cualificados por CEREZUS">✓ CEREZUS <span style="color:var(--texto3)">${leads.filter(x => cerezusDe(x)).length}</span></button></div></div>
+  <div class="barra-herr"><div class="izq">${chipsProyecto("fproy", filtroProy)}<div class="filtros" role="group" aria-label="Prioridad" style="margin-top:8px">${[["todas", "Toda prioridad"], ["alta", "Alta"], ["media", "Media"], ["baja", "Baja"]].map(([k, t]) => `<button class="chip" data-fprio="${k}" aria-pressed="${filtroPrio === k}">${k === "todas" ? t : pildoraPrio(k)}</button>`).join("")}<button class="chip" data-fcerezus aria-pressed="${soloCerezus}" title="Solo los cualificados por CEREZUS">✓ CEREZUS <span style="color:var(--texto3)">${leads.filter(x => cerezusDe(x)).length}</span></button>
+    <select class="entrada" id="f-tipo" aria-label="Tipo de cliente" style="max-width:240px"><option value="todos">Todo tipo de cliente</option><option value="sin" ${filtroTipo === "sin" ? "selected" : ""}>Sin tipo indicado</option><option value="Cliente final" ${filtroTipo === "Cliente final" ? "selected" : ""}>Cliente final (todos)</option>${[...new Set(TIPOS_INDUVEC.concat(leads.map(x => x.tipo_cliente).filter(Boolean)))].map(t => `<option ${filtroTipo === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div></div>
     <div class="der">${esDir() ? `<select class="entrada" id="f-persona" aria-label="Comercial"><option value="todos">Todo el equipo</option><option value="sin" ${filtroPersona === "sin" ? "selected" : ""}>Sin asignar</option>${personas.map(p => `<option value="${p.id}" ${filtroPersona === p.id ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select>` : ""}
     <input class="entrada buscar" id="buscar" type="search" placeholder="Buscar empresa o contacto" value="${esc(busqueda)}"></div></div>
   ${vistaPipe === "lista" ? vLista(Ls) : `<div class="kanban-scroll"><div class="kanban">${ETAPAS.map(e => {
@@ -2417,7 +2420,11 @@ function pegarInforme(l) {
     const cz = {...(r.cerezus || c || {informe: {}}), fecha: caja.querySelector("#cz-fecha").value || fechaISO(new Date())};
     let pers = personasDe(l);
     if (r.personas) { if (caja.querySelector("#cz-pers").value === "sustituir") pers = r.personas; else { const ya = new Set(pers.map(p => (p.nombre || "").toLowerCase())); pers = pers.concat(r.personas.filter(p => !ya.has((p.nombre || "").toLowerCase()))); } }
-    try { cerrar(); await guardarExtra(l, {cerezus: cz, personas: pers}, "Informe CEREZUS guardado"); } catch (e) { fallo(e, "No se pudo guardar el informe"); }
+    try { cerrar();
+      const emp = (cz.informe && cz.informe.empresa) || {}, kt = Object.keys(emp).find(k => /tipo de cliente|tipo cliente|segmento/i.test(k));
+      const tt = kt ? tipoDeTexto(typeof emp[kt] === "object" ? emp[kt].valor : emp[kt], l.proyecto_id) : null;
+      if (tt && tt !== l.tipo_cliente) { const {data, error} = await sb.from("crm_leads").update({tipo_cliente: tt}).eq("id", l.id).select().single(); if (!error) Object.assign(l, data); }
+      await guardarExtra(l, {cerezus: cz, personas: pers}, "Informe CEREZUS guardado" + (tt ? " · tipo de cliente: " + tt : "")); } catch (e) { fallo(e, "No se pudo guardar el informe"); }
   };
 }
 
@@ -2450,7 +2457,7 @@ async function abrirLead(id) { ultActCargado = 0;
   const capa = $("#capa");
   capa.innerHTML = `<div class="velo" data-cerrar></div>
   <aside class="cajon" role="dialog" aria-label="Lead ${esc(l.empresa)}">
-    <div class="cajon-sup"><div class="filtros"><span class="area dir">${etiquetaProy(l.proyecto_id)}</span><span class="prio ${l.prioridad}">Prioridad ${l.prioridad}</span>${marcaCerezus(l)}${linkedinDe(l) ? `<a class="pildora" href="${esc(linkedinDe(l))}" target="_blank" rel="noopener" style="color:#4a90d9;border:1px solid rgba(74,144,217,.5);text-decoration:none">in LinkedIn</a>` : ""}${l.etapa === PERDIDO || l.etapa === NO_INTERESA ? `<span class="pildora p-mal">${esc(l.etapa)}</span>` : ""}</div><button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div>
+    <div class="cajon-sup"><div class="filtros"><span class="area dir">${etiquetaProy(l.proyecto_id)}</span><span class="prio ${l.prioridad}">Prioridad ${l.prioridad}</span>${marcaCerezus(l)}${linkedinDe(l) ? `<a class="pildora" href="${esc(linkedinDe(l))}" target="_blank" rel="noopener" style="color:#4a90d9;border:1px solid rgba(74,144,217,.5);text-decoration:none">in LinkedIn</a>` : ""}${l.etapa === PERDIDO || l.etapa === NO_INTERESA ? `<span class="pildora p-mal">${esc(l.etapa)}</span>` : ""}</div><div style="display:flex;align-items:center;gap:8px">${tiposDe(l.proyecto_id).length ? `<select id="tipo-cli" class="pildora" title="Tipo de cliente" style="max-width:220px;border:1px solid var(--oro, #C9A227);background:transparent;color:inherit;padding:3px 6px;border-radius:12px"><option value="">🏷 Tipo de cliente…</option>${tiposDe(l.proyecto_id).concat(l.tipo_cliente && !tiposDe(l.proyecto_id).includes(l.tipo_cliente) ? [l.tipo_cliente] : []).map(t => `<option ${t === l.tipo_cliente ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>` : (l.tipo_cliente ? `<span class="pildora p-neutro">🏷 ${esc(l.tipo_cliente)}</span>` : "")}<button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div></div>
     <div class="cajon-id"><span class="avatar g">${iniciales(l.empresa)}</span><div><h2>${esc(l.empresa)}</h2><p>${esc(l.contacto || "Sin contacto")}${l.cargo ? " · " + esc(l.cargo) : ""}</p>${l.tipo_cliente ? `<p style="margin-top:4px"><span class="pildora p-neutro">${esc(l.tipo_cliente)}</span></p>` : ""}${l.movil ? `<p style="margin-top:6px">📱 ${enlacesTel(l.movil, l.id)}</p>` : ""}${l.telefono ? `<p style="margin-top:6px">☎ ${l.movil ? `<a href="tel:${esc(l.telefono)}" style="color:var(--oro-claro)">${esc(l.telefono)}</a>` : enlacesTel(l.telefono, l.id)}</p>` : ""}</div></div>
     <div class="prob-bloque">${totalComprado(l) ? `<div><b>${enNegociacion(l) ? eur(enNegociacion(l)) : "—"}</b><span>en negociación</span><small style="display:block;color:var(--texto2);margin-top:4px">Comprado: <b style="font-weight:600">${eur(totalComprado(l))}</b></small></div>` : `<div><b>${+l.valor ? eur(l.valor) : "—"}</b><span>valor</span></div>`}<div><b>${probLead(l)} %</b><span>probabilidad</span></div><div><b>${esc(l.closer_id ? nomPersona(l.closer_id) : "—")}</b><span>closer</span></div><div class="barra"><span style="width:${probLead(l)}%"></span></div></div>
     <div class="paso-caja"><div class="paso-actual"><span><span class="etiq">Próximo paso</span><br><b style="font-weight:500">${esc(l.proximo_paso || "Sin programar")}</b></span><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><span class="paso ${estadoPaso(l.proximo_paso_fecha)}">${l.proximo_paso_fecha ? rel(l.proximo_paso_fecha) + " · " + fF(l.proximo_paso_fecha) : ""}</span>${l.proximo_paso ? `<button type="button" class="btn" id="paso-hecho" title="Marcar este paso como hecho y apuntar cómo fue">✓ Hecho</button>` : ""}</span></div>
@@ -2545,7 +2552,8 @@ async function abrirLead(id) { ultActCargado = 0;
   });
   capa.querySelectorAll("[data-act-correo]").forEach(b => b.onclick = () => correoModal(l, +b.dataset.actCorreo, () => correoN(+b.dataset.actCorreo, true)));
   capa.querySelectorAll("[data-act-reunion]").forEach(b => b.onclick = async () => { try { await registrar("reunion", "Reunión / visita", "Reunión / visita registrada", true); await marcarResp("respondio"); } catch (e) { return; } await abrirLead(l.id); render(); });
-  capa.querySelectorAll("[data-sug-tipo]").forEach(b => b.onclick = async () => { try { await actualizar({tipo_cliente: "Instalador / distribuidor", actualizado: new Date().toISOString()}); aviso("Tipo de cliente: Instalador / distribuidor"); await abrirLead(l.id); render(); } catch (e) { fallo(e, "No se pudo guardar"); } });
+  const selTipo = capa.querySelector("#tipo-cli"); if (selTipo) selTipo.onchange = async () => { try { await actualizar({tipo_cliente: selTipo.value || null, actualizado: new Date().toISOString()}); aviso("Tipo de cliente: " + (selTipo.value || "sin indicar")); render(); } catch (e) { fallo(e, "No se pudo guardar"); } };
+  capa.querySelectorAll("[data-sug-tipo]").forEach(b => b.onclick = async () => { try { const tc = tiposDe(l.proyecto_id).length ? "Instalador de frío" : "Instalador / distribuidor"; await actualizar({tipo_cliente: tc, actualizado: new Date().toISOString()}); aviso("Tipo de cliente: " + tc); await abrirLead(l.id); render(); } catch (e) { fallo(e, "No se pudo guardar"); } });
   capa.querySelectorAll("[data-resp]").forEach(b => b.onclick = async () => {
     const r = b.dataset.resp;
     try {
@@ -2727,8 +2735,22 @@ async function sincronizarCliente(l, cambios) {
 /* B1 · Correo n de la campaña: se prepara con la plantilla y se deja en «Borradores» de javier@induvec.com (no se envía).
    alHecho() registra el correo en el CRM y propone mover el lead a su etapa. */
 const SEGMENTOS = ["Instalador", "Pescado", "Carne", "Congelado", "General"];
+/* Tipo de cliente por proyecto (05/12/2026). Mismo campo crm_leads.tipo_cliente para todos los proyectos; cada uno con su lista. */
+const TIPOS_INDUVEC = ["Instalador de frío", "Distribuidor", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
+const TIPOS_CLIENTE = {induvec: TIPOS_INDUVEC, "jose-bernad": TIPOS_INDUVEC, cayfi: TIPOS_INDUVEC};
+const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];
+/* Ajusta un texto libre (p. ej. lo que dice CEREZUS) a la lista del proyecto */
+function tipoDeTexto(txt, proyId) {
+  const t = normEmp(txt), lista = tiposDe(proyId); if (!t) return null;
+  const exacto = lista.find(x => normEmp(x) === t); if (exacto) return exacto;
+  const reglas = [[/instal|montad|frigorist/, 0], [/distrib|almacen de material|mayorist/, 1], [/pesc|conserv|marisc/, 2], [/carn|matad|despiec|embutid|porcin|avicol/, 3], [/congel|helad|freez|frozen/, 4], [/logist|almacen frigor|frigorifico/, 6], [/aliment|lacte|panad|bebid|fruta|hortaliz/, 5]];
+  for (const [rx, i] of reglas) if (rx.test(t) && lista[i]) return lista[i];
+  return lista.length ? lista[lista.length - 1] : String(txt).slice(0, 80);
+}
 /* Tipo de cliente para la plantilla del 1.er correo, deducido de la ficha (se puede cambiar en la ventana) */
-const segmentoDe = (l) => { const t = normEmp([l.tipo_cliente, l.empresa, (l.extra || {})["Catálogo descargado"]].join(" "));
+const segmentoDe = (l) => { const tc = String(l.tipo_cliente || "");
+  if (/^Instalador|^Distribuidor/.test(tc)) return "Instalador"; if (/Pescado/.test(tc)) return "Pescado"; if (/Cárnica/.test(tc)) return "Carne"; if (/Congelados/.test(tc)) return "Congelado"; if (/^Cliente final/.test(tc)) return "General";
+  const t = normEmp([l.tipo_cliente, l.empresa, (l.extra || {})["Catálogo descargado"]].join(" "));
   return /instal|distrib|montaj|frio indus/.test(t) ? "Instalador" : /pesc|conserv|marisc|atun|pulp/.test(t) ? "Pescado" : /carn|matad|despiec|embutid|jamon|porcin|avicol|pollo/.test(t) ? "Carne" : /congel|helad|ultracon|freez|frozen/.test(t) ? "Congelado" : "General"; };
 const rellenar = (t, l) => { const nom = String(l.contacto || "").trim().split(/\s+/)[0] || "";
   return String(t || "").replace(/,\s*\{nombre\}/g, nom ? ", " + nom : "").replace(/\{nombre\}/g, nom).replace(/\{empresa\}/g, l.empresa || "su empresa").replace(/\{contacto\}/g, l.contacto || ""); };
@@ -2826,6 +2848,7 @@ function vInforme() {
   <div class="tabla-env"><table><thead><tr><th>Indicador</th><th class="num">Este periodo</th>${ho ? `<th class="num">Objetivo</th><th class="num">% cumplido</th>` : ""}<th class="num">Anterior</th><th class="num">Variación</th></tr></thead><tbody>${tabla}</tbody></table></div>
   ${["semana", "mes", "trimestre"].includes(infPer) ? `<p style="font-size:13px;color:var(--texto2)">${ho ? "" : "Sin objetivos para este periodo. "}<button class="btn" data-inf-obj>🎯 ${ho ? "Cambiar" : "Marcar"} objetivos de ${inf.periodo.toLowerCase()} ${nr(inf.rg)}</button></p>` : `<p style="font-size:12px;color:var(--texto3)">Los objetivos se marcan por semana, mes o trimestre.</p>`}
   ${evolucionInforme()}
+  ${porTipoCliente()}
   ${res ? `<p style="font-size:13px;color:var(--texto2)">📞 Resultado de las llamadas: ${res}</p>` : ""}${mot ? `<p style="font-size:13px;color:var(--texto2)">Motivos de pérdida: ${mot}</p>` : ""}
   ${inf.porCom.length && infCom === "todos" ? `<h3 style="margin-top:18px">Por comercial</h3><div class="tabla-env"><table><thead><tr><th>Comercial</th><th class="num">Tocados</th><th class="num">Nuevos</th><th class="num">Correos</th><th class="num">Llamadas</th><th class="num">Reuniones</th><th class="num">Propuestas</th><th class="num">Ganados</th><th class="num">Importe ganado</th></tr></thead><tbody>
     ${inf.porCom.map(([p, x]) => `<tr><td>${esc(p.nombre)}</td><td class="num">${x.tocadosN}</td><td class="num">${x.nuevos}</td><td class="num">${x.correos}</td><td class="num">${x.llamadas}</td><td class="num">${x.reuniones}</td><td class="num">${x.pzN} · ${eur(x.pzImp)}</td><td class="num">${x.ganN}</td><td class="num">${eur(x.ganImp)}</td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -2871,6 +2894,20 @@ function cuadroMando() {
   ${lista("sinseg", "⚠ Propuestas sin seguimiento", sinSeg, ([p, l]) => `<li>${enl(l)} · ${esc(p.numero || "")} · ${eur(p.subtotal)} · enviada el ${fDMA(p.fecha)}</li>`)}
   <div style="margin:12px 0 16px"><div class="etiq" style="margin-bottom:6px">Embudo actual (leads activos por etapa)</div>
     ${embudo.map(([e, n, v]) => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:3px"><span style="width:110px;flex:none">${e}</span><span style="flex:1;background:var(--fondo2, #f2f2f2);border-radius:4px;height:14px;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(n / maxN * 100)}%;background:var(--oro, #C9A227)"></span></span><span style="width:150px;flex:none;text-align:right">${n} · ${eur(v)}</span></div>`).join("")}</div>`;
+}
+/* Análisis por tipo de cliente (situación actual de los leads, con los filtros de proyecto y comercial) */
+function porTipoCliente() {
+  const Ls = leads.filter(l => pasaFiltro(l.proyecto_id, infProy) && (infCom === "todos" || l.closer_id === infCom || l.setter_id === infCom));
+  if (!Ls.some(l => l.tipo_cliente)) return `<p style="font-size:12px;color:var(--texto3);margin-top:12px">Por tipo de cliente: aún no hay leads con el tipo indicado (etiqueta 🏷 arriba a la derecha de la ficha o informe CEREZUS).</p>`;
+  const grupos = {}; Ls.forEach(l => { const k = l.tipo_cliente || "Sin tipo indicado"; (grupos[k] = grupos[k] || []).push(l); });
+  const ganImp = (l) => r2(compras.filter(c => c.lead_id === l.id && c.estado !== "anulado" && c.estado !== "presupuesto").reduce((s, c) => s + (+c.importe || 0), 0)) || +l.valor || 0;
+  const conProp = (l) => presupuestos.some(p => p.lead_id === l.id && p.estado !== "borrador");
+  const fila = (k, g) => { const gan = g.filter(l => l.etapa === GANADO), per = g.filter(l => l.etapa === PERDIDO), des = g.filter(l => l.etapa === NO_INTERESA), resp = g.filter(l => respuestaDe(l) === "respondio" || conProp(l) || l.etapa === GANADO);
+    return `<tr><td>${esc(k)}</td><td class="num">${g.length}</td><td class="num">${g.filter(esActivo).length}</td><td class="num">${resp.length}</td><td class="num">${g.filter(conProp).length}</td><td class="num">${gan.length} · ${eur(gan.reduce((s, l) => s + ganImp(l), 0))}</td><td class="num">${per.length}</td><td class="num">${des.length}</td><td class="num"><b>${g.length ? Math.round(gan.length / g.length * 100) : 0} %</b></td></tr>`; };
+  const orden = Object.keys(grupos).sort((a, b) => (a === "Sin tipo indicado") - (b === "Sin tipo indicado") || grupos[b].length - grupos[a].length);
+  const cf = orden.filter(k => /^Cliente final/.test(k)).flatMap(k => grupos[k]);
+  return `<details open style="margin-top:16px"><summary><b>Por tipo de cliente</b> <small style="color:var(--texto3)">(situación actual de los leads)</small></summary><div class="tabla-env"><table><thead><tr><th>Tipo de cliente</th><th class="num">Leads</th><th class="num">Activos</th><th class="num">Han respondido</th><th class="num">Con propuesta</th><th class="num">Ganados</th><th class="num">Perdidos</th><th class="num">Descartados</th><th class="num">% ganados</th></tr></thead><tbody>
+    ${orden.map(k => fila(k, grupos[k])).join("")}${cf.length ? fila("Total cliente final", cf).replace("<tr>", '<tr style="font-weight:600">') : ""}</tbody></table></div></details>`;
 }
 /* Evolución: los 8 últimos periodos (desde el que se ve), con lo conseguido frente al objetivo de cada uno */
 function evolucionInforme() {
