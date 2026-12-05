@@ -2162,6 +2162,18 @@ function importarLeads() {
 }
 
 /* ===== NUEVO LEAD ===== */
+/* Aviso de leads duplicados (doc 24, B2): mismo correo, mismo teléfono (últimas 9 cifras) o nombre de empresa igual o muy parecido */
+function posiblesDuplicados(f) {
+  const tel = (t) => String(t || "").replace(/\D/g, "").slice(-9), em = String(f.email || "").trim().toLowerCase(), tf = tel(f.telefono || f.movil), ne = normEmp(f.empresa);
+  return leads.filter(x => {
+    if (em && [x.email].concat((x.extra && x.extra.personas || []).map(p => p.email)).some(e => String(e || "").trim().toLowerCase() === em)) return true;
+    if (tf.length === 9 && [x.telefono, x.movil].some(t => tel(t) === tf)) return true;
+    const nx = normEmp(x.empresa); if (!ne || !nx) return false;
+    if (nx === ne) return true;
+    const [a, b] = ne.length <= nx.length ? [ne, nx] : [nx, ne];
+    return a.length >= 5 && b.includes(a);
+  });
+}
 function nuevoLead() {
   const proyVisibles = proyectos.filter(p => misProyectos.includes(p.id));
   if (!proyVisibles.length) return aviso("No tienes proyectos asignados. Pide a Javier que te dé de alta en alguno.", true);
@@ -2186,6 +2198,9 @@ function nuevoLead() {
     </div>`, async () => {
     const empresa = $("#n-empresa").value.trim(); if (!empresa) return "La empresa es obligatoria.";
     const proyecto_id = $("#n-proy").value;
+    const dups = posiblesDuplicados({empresa, email: $("#n-email").value, telefono: $("#n-tel").value});
+    if (dups.length && !confirm(`⚠ Puede que este lead ya exista:\n\n${dups.slice(0, 6).map(x => `• ${x.empresa} — ${x.etapa} · ${nomProy(x.proyecto_id)}${x.contacto ? " · " + x.contacto : ""}`).join("\n")}${dups.length > 6 ? `\n… y ${dups.length - 6} más` : ""}\n\n¿Crearlo igualmente? (Cancelar = no crear y revisar el existente)`))
+      return `No se ha creado. Ya existe: ${dups.slice(0, 3).map(x => x.empresa + " (" + x.etapa + ")").join(", ")}. Búscalo en el Pipeline.`;
     const fila = {
       empresa, proyecto_id, contacto: $("#n-contacto").value.trim() || null, cargo: $("#n-cargo").value.trim() || null,
       telefono: $("#n-tel").value.trim() || null, email: $("#n-email").value.trim() || null,
