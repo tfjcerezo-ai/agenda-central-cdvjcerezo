@@ -3715,9 +3715,17 @@ try{ renderNotas(); renderRegistros(); }catch(e){}
 // =====================
 // TIEMPO: actividad dentro de cada proyecto (nov. 2026)
 // =====================
-const ACTIVIDADES_BASE=['Organización y planificación','Redes sociales','Llamadas y seguimiento de clientes','Reuniones comerciales','Correos y propuestas','Administración y facturación','Web y sistemas','Formación','Desplazamientos','Eventos y producción'];
-const esOrganizacion=c=>/^organizaci/i.test(c||'');
-function opcionesActividad(){ const usadas=registros.map(r=>r.categoria).filter(Boolean); return [...new Set([...ACTIVIDADES_BASE,...usadas])]; }
+/* 10 actividades fijas + Personal, comunes a todos los proyectos (decidido por Javi el 05/12/2026, doc 24 C2) */
+const ACTIVIDADES_BASE=['Captación y prospección','Reuniones comerciales','Correos, propuestas y pedidos','Atención al cliente e incidencias','Administración y facturación','Coordinación con socios y proveedores','Marketing y redes sociales','Web, CRM y sistemas','Organización y planificación','Eventos y producción','Personal'];
+/* Nombres antiguos → actividad fija (por si queda alguno guardado en el navegador) */
+const ACT_MAPA={'captación de clientes':'Captación y prospección','prospección':'Captación y prospección','estudio de mercado':'Captación y prospección','llamadas y seguimiento de clientes':'Captación y prospección',
+  'correos y propuestas':'Correos, propuestas y pedidos','mail pedido':'Correos, propuestas y pedidos','dossier y material comercial':'Correos, propuestas y pedidos','reclamación':'Atención al cliente e incidencias',
+  'documento reclamar facturas':'Administración y facturación','coordinación con socios':'Coordinación con socios y proveedores','coordinación con la agencia':'Coordinación con socios y proveedores','redes sociales':'Marketing y redes sociales',
+  'web y sistemas':'Web, CRM y sistemas','crm y agenda':'Web, CRM y sistemas','pedido y mejorar web':'Web, CRM y sistemas','área 4. gestor de grabación inteligente':'Web, CRM y sistemas','organización':'Organización y planificación','organización de discos duro':'Organización y planificación',
+  'descanso':'Personal','asuntos personales':'Personal','preparar pruebas para denuncia':'Personal'};
+const actFija=c=>{ if(!c) return c; const k=String(c).trim().toLowerCase(); return ACT_MAPA[k]||c; };
+const esOrganizacion=c=>/^organizaci|^personal/i.test(c||'');
+function opcionesActividad(){ return ACTIVIDADES_BASE.slice(); }
 (function camposActividad(){
   const dl=document.createElement('datalist'); dl.id='dlActividades'; document.body.appendChild(dl);
   [['cronoProyecto','cronoCat'],['manProyecto','manCat']].forEach(([sel,id])=>{
@@ -3862,7 +3870,7 @@ let ttMes=new Date().toISOString().slice(0,7);
 function ttCorto(h){const t=Math.round((Number(h)||0)*60);if(!t)return '';const hh=Math.floor(t/60),mm=t%60;return hh?(mm?`${hh} h ${mm}`:`${hh} h`):`${mm} min`;}
 function ttNombre(k){const c=claveAG(k);const p=PROY_AG.find(x=>x.k===c);return p?p.nombre:(PNOMBRES[c]||k||'Sin proyecto');}
 function ttMover(n){const [y,m]=ttMes.split('-').map(Number);const d=new Date(y,m-1+n,1);ttMes=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');renderTablasTiempo();}
-function ttAgrupar(lista,clave){const m={};lista.forEach(r=>{const k=clave(r);const x=m[k]=m[k]||{k,h:0,v:0,n:0,sub:{}};x.h+=Number(r.horas)||0;x.v+=Number(r.valor)||0;x.n++;const a=(r.categoria||'Sin actividad');x.sub[a]=(x.sub[a]||0)+(Number(r.horas)||0);});return Object.values(m).sort((a,b)=>b.h-a.h);}
+function ttAgrupar(lista,clave){const m={};lista.forEach(r=>{const k=clave(r);const x=m[k]=m[k]||{k,h:0,v:0,n:0,sub:{}};x.h+=Number(r.horas)||0;x.v+=Number(r.valor)||0;x.n++;const a=(actFija(r.categoria)||'Sin actividad');x.sub[a]=(x.sub[a]||0)+(Number(r.horas)||0);});return Object.values(m).sort((a,b)=>b.h-a.h);}
 /* Las filas pulsables guardan aquí a qué corresponden (sin meter textos en el HTML) */
 let TT_CLICS=[]; const ttReg=(tipo,clave,mes)=>TT_CLICS.push([tipo,clave,mes])-1; const ttDet=(i)=>{ const c=TT_CLICS[i]; if(c) ttDetalle(c[0],c[1],c[2]); };
 function renderTablasTiempo(){
@@ -3874,7 +3882,7 @@ function renderTablasTiempo(){
   const dias=new Set(delMes.map(r=>r.fecha)).size;
   const pct=h=>tH?Math.round(h/tH*100):0;
   const porProy=ttAgrupar(delMes,r=>claveAG(r.proyecto));
-  const porAct=ttAgrupar(delMes,r=>r.categoria||'Sin actividad');
+  const porAct=ttAgrupar(delMes,r=>actFija(r.categoria)||'Sin actividad');
   const filaProy=x=>{const c=colorProyecto(x.k);const subs=Object.entries(x.sub).sort((a,b)=>b[1]-a[1]).map(([a,h])=>`${escH(a)} ${ttCorto(h)}`).join(' · ');
     return `<tr class="tt-clic" onclick="ttDet(${ttReg('mes-proy',x.k)})" title="Ver los registros"><td><span class="tt-pt" style="background:${c}"></span>${escH(ttNombre(x.k))}<div class="tt-barra"><span style="width:${pct(x.h)}%;background:${c}"></span></div><div class="tt-sub">${subs}</div></td><td class="n">${fmtHM(x.h)}</td><td class="n">${pct(x.h)} %</td><td class="n">${Math.round(x.v)}€</td></tr>`;};
   const actTop=porAct.slice(0,10), actResto=porAct.slice(10); if(actResto.length) actTop.push({k:`Otras ${actResto.length} actividades`,h:actResto.reduce((a,x)=>a+x.h,0)});
@@ -3911,7 +3919,7 @@ function ttDetalle(tipo, clave, mesIdx){
   const [y,m]=ttMes.split('-').map(Number);
   let lista, titulo;
   if(tipo==='mes-proy'){ lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===ttMes&&claveAG(r.proyecto)===clave); titulo=`${ttNombre(clave)} · ${MESES_TT[m-1]} ${y}`; }
-  else if(tipo==='mes-act'){ lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===ttMes&&(r.categoria||'Sin actividad')===clave); titulo=`${clave} · ${MESES_TT[m-1]} ${y}`; }
+  else if(tipo==='mes-act'){ lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===ttMes&&(actFija(r.categoria)||'Sin actividad')===clave); titulo=`${clave} · ${MESES_TT[m-1]} ${y}`; }
   else { const mm=String(mesIdx+1).padStart(2,'0'); lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===`${y}-${mm}`&&claveAG(r.proyecto)===clave); titulo=`${ttNombre(clave)} · ${MESES_TT[mesIdx]} ${y}`; }
   lista=lista.slice().sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   const tH=lista.reduce((a,r)=>a+(Number(r.horas)||0),0), tV=lista.reduce((a,r)=>a+(Number(r.valor)||0),0);
