@@ -2729,7 +2729,7 @@ async function sincronizarCliente(l, cambios) {
 const SEGMENTOS = ["Instalador", "Pescado", "Carne", "Congelado", "General"];
 /* Tipo de cliente para la plantilla del 1.er correo, deducido de la ficha (se puede cambiar en la ventana) */
 const segmentoDe = (l) => { const t = normEmp([l.tipo_cliente, l.empresa, (l.extra || {})["Catálogo descargado"]].join(" "));
-  return /instal|distrib|montaj|frio indus/.test(t) ? "Instalador" : /pesc|conserv|marisc|atun|pulp/.test(t) ? "Pescado" : /carn|matad|despiec|embutid|jamon|porcin|avicol|pollo/.test(t) ? "Carne" : /congel|helad|ultracon/.test(t) ? "Congelado" : "General"; };
+  return /instal|distrib|montaj|frio indus/.test(t) ? "Instalador" : /pesc|conserv|marisc|atun|pulp/.test(t) ? "Pescado" : /carn|matad|despiec|embutid|jamon|porcin|avicol|pollo/.test(t) ? "Carne" : /congel|helad|ultracon|freez|frozen/.test(t) ? "Congelado" : "General"; };
 const rellenar = (t, l) => { const nom = String(l.contacto || "").trim().split(/\s+/)[0] || "";
   return String(t || "").replace(/,\s*\{nombre\}/g, nom ? ", " + nom : "").replace(/\{nombre\}/g, nom).replace(/\{empresa\}/g, l.empresa || "su empresa").replace(/\{contacto\}/g, l.contacto || ""); };
 async function correoModal(l, n, alHecho) {
