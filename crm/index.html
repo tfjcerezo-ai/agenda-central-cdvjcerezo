@@ -2513,7 +2513,21 @@ async function abrirLead(id) { ultActCargado = 0;
   });
   capa.querySelectorAll("[data-act-correo]").forEach(b => b.onclick = () => correoN(+b.dataset.actCorreo, true));
   capa.querySelectorAll("[data-act-reunion]").forEach(b => b.onclick = async () => { try { await registrar("reunion", "Reunión / visita", "Reunión / visita registrada", true); await marcarResp("respondio"); } catch (e) { return; } await abrirLead(l.id); render(); });
-  capa.querySelectorAll("[data-resp]").forEach(b => b.onclick = async () => { try { await guardarExtra(l, {respuesta: b.dataset.resp}, "Guardado: " + RESPUESTAS[b.dataset.resp][0]); } catch (e) { fallo(e, "No se pudo guardar"); } });
+  capa.querySelectorAll("[data-resp]").forEach(b => b.onclick = async () => {
+    const r = b.dataset.resp;
+    try {
+      /* Si ha mostrado interés y no tiene valor, se propone un valor estimado bajo (la mediana de las compras reales del proyecto) */
+      if ((r === "respondio" || r === "web") && !(+l.valor > 0)) {
+        const imp = compras.filter(c => c.estado !== "anulado" && c.estado !== "presupuesto" && (leads.find(x => x.id === c.lead_id) || {}).proyecto_id === l.proyecto_id).map(c => +c.importe || 0).filter(x => x > 0).sort((a, b) => a - b);
+        const sug = imp.length ? Math.round(imp[Math.floor((imp.length - 1) / 2)] / 50) * 50 : 1000;
+        const v = prompt(`${l.empresa} ha mostrado interés. ¿Valor estimado de la operación (€ sin IVA)?\nPropuesta: ${eur(sug)} (${imp.length ? "mediana de las " + imp.length + " compras del proyecto" : "sin compras en el proyecto"}). Deja vacío para seguir en 0 €.`, String(sug));
+        const n = v == null ? 0 : +String(v).replace(/\./g, "").replace(",", ".").replace(/[^\d.]/g, "");
+        if (n > 0) { const {data, error} = await sb.from("crm_leads").update({valor: n, actualizado: new Date().toISOString()}).eq("id", l.id).select().single(); if (error) throw error; Object.assign(l, data);
+          await nota("nota", `Valor estimado al marcar «${RESPUESTAS[r][0]}»: ${eur(n)}`); }
+      }
+      await guardarExtra(l, {respuesta: r}, "Guardado: " + RESPUESTAS[r][0]);
+    } catch (e) { fallo(e, "No se pudo guardar"); }
+  });
   capa.querySelectorAll("[data-cad]").forEach(b => b.onclick = async () => {
     const k = b.dataset.cad;
     if (k.startsWith("correo")) return correoN(+k.slice(6), false);
