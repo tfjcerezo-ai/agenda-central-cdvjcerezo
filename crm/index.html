@@ -2751,17 +2751,28 @@ function cuadroMando() {
   const vencidos = Ls.filter(l => l.proximo_paso_fecha && difDias(l.proximo_paso_fecha) < 0).sort((a, b) => String(a.proximo_paso_fecha).localeCompare(String(b.proximo_paso_fecha)));
   const sinSeg = presupuestos.filter(p => p.estado === "enviado" && p.fecha && dias(p.fecha + "T12:00:00") > 7).map(p => [p, leads.find(x => x.id === p.lead_id)])
     .filter(([p, l]) => l && Ls.includes(l) && !(infDatos ? infDatos.act : []).some(a => a.lead_id === l.id && a.tipo !== "etapa" && String(a.fecha).slice(0, 10) > p.fecha));
+  /* Desglose de la previsión: por etapa y por lead (valor × probabilidad) */
+  const sinValor = Ls.filter(l => !(+l.valor > 0)).length;
+  const conValor = Ls.filter(l => +l.valor > 0).map(l => [l, +l.valor, probLead(l), (+l.valor) * probLead(l) / 100]).sort((a, b) => b[3] - a[3]);
+  const porEtapa = ETAPAS_VIVAS.map(e => { const g = conValor.filter(x => x[0].etapa === e); return [e, g.length, g.reduce((s, x) => s + x[1], 0), g.reduce((s, x) => s + x[3], 0)]; }).filter(x => x[1]);
+  const desglosePrev = `<details id="cm-prev" style="margin-top:6px"><summary>📈 Desglose de la previsión ponderada (${conValor.length} leads con valor${sinValor ? ` · ${sinValor} sin valor, cuentan 0 €` : ""})</summary>
+    <div class="tabla-env"><table><thead><tr><th>Etapa</th><th class="num">Leads</th><th class="num">Valor</th><th class="num">Ponderado</th><th class="num">% de la previsión</th></tr></thead><tbody>
+    ${porEtapa.map(([e, n, v, p]) => `<tr><td>${e}</td><td class="num">${n}</td><td class="num">${eur(v)}</td><td class="num"><b>${eur(p)}</b></td><td class="num">${prev ? Math.round(p / prev * 100) : 0} %</td></tr>`).join("")}</tbody></table></div>
+    <div class="tabla-env" style="margin-top:8px"><table><thead><tr><th>Lead</th><th>Etapa</th><th class="num">Valor</th><th class="num">Probabilidad</th><th class="num">Ponderado</th></tr></thead><tbody>
+    ${conValor.slice(0, 60).map(([l, v, pr, p]) => `<tr><td><a href="#" data-abrir-lead="${l.id}">${esc(l.empresa)}</a></td><td>${l.etapa}${ETAPAS_RESP.includes(l.etapa) ? ` · <small>${esc((RESPUESTAS[respuestaDe(l) || "no"] || [""])[0])}</small>` : ""}</td><td class="num">${eur(v)}</td><td class="num">${pr} %</td><td class="num"><b>${eur(p)}</b></td></tr>`).join("")}</tbody></table></div>
+    <p style="font-size:12px;color:var(--texto3)">Ponderado = valor × probabilidad. En Contactado, Info enviada y Seguimiento la probabilidad depende de si ha respondido (doc 26).</p></details>`;
   const embudo = ETAPAS_VIVAS.map(e => { const g = Ls.filter(l => l.etapa === e); return [e, g.length, g.reduce((s, l) => s + (+l.valor || 0), 0)]; });
   const maxN = Math.max(1, ...embudo.map(x => x[1]));
   const lista = (id, t, arr, fila) => arr.length ? `<details id="cm-${id}" style="margin-top:6px"><summary>${t} (${arr.length})</summary><ul style="font-size:13px">${arr.slice(0, 40).map(fila).join("")}</ul></details>` : "";
   const enl = (l) => `<a href="#" data-abrir-lead="${l.id}">${esc(l.empresa)}</a>`;
   return `<h3>Cuadro de mando · ahora</h3>
   <div class="cifras" style="margin-bottom:10px">
-    <div class="cifra"><div class="etiq">Previsión ponderada</div><div class="num">${eur(prev)}</div><div class="det">de ${eur(bruto)} en pipeline · ${Ls.length} leads activos</div></div>
+    <div class="cifra" data-cm-alerta="prev" style="cursor:pointer" title="Pulsa para ver el desglose"><div class="etiq">Previsión ponderada</div><div class="num">${eur(prev)}</div><div class="det">de ${eur(bruto)} en pipeline · ${Ls.length} leads activos${sinValor ? ` · ${sinValor} sin valor` : ""}</div></div>
     <div class="cifra ${parados.length ? "" : "bien"}" data-cm-alerta="parados" style="cursor:pointer"><div class="etiq">Leads parados</div><div class="num">${parados.length}</div><div class="det">más de 14 días sin actividad</div></div>
     <div class="cifra ${vencidos.length ? "" : "bien"}" data-cm-alerta="vencidos" style="cursor:pointer"><div class="etiq">Próximos pasos vencidos</div><div class="num">${vencidos.length}</div><div class="det">fecha ya pasada</div></div>
     <div class="cifra ${sinSeg.length ? "" : "bien"}" data-cm-alerta="sinseg" style="cursor:pointer"><div class="etiq">Propuestas sin seguimiento</div><div class="num">${sinSeg.length}</div><div class="det">enviadas hace más de 7 días y sin contacto</div></div>
   </div>
+  ${desglosePrev}
   ${lista("parados", "⚠ Leads parados", parados, l => `<li>${enl(l)} · ${l.etapa} · ${dias(ultimo[l.id] || l.actualizado)} días sin actividad</li>`)}
   ${lista("vencidos", "⚠ Próximos pasos vencidos", vencidos, l => `<li>${enl(l)} · ${esc(l.proximo_paso || "")} · ${fDMA(l.proximo_paso_fecha)}</li>`)}
   ${lista("sinseg", "⚠ Propuestas sin seguimiento", sinSeg, ([p, l]) => `<li>${enl(l)} · ${esc(p.numero || "")} · ${eur(p.subtotal)} · enviada el ${fDMA(p.fecha)}</li>`)}
