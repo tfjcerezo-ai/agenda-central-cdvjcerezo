@@ -401,10 +401,11 @@ const enlacesTel = (tel, leadId) => !tel ? `<span style="color:var(--texto3)">�
 const ETAPAS_VIVAS = ETAPAS.slice(0, 8), OPAC_ETAPA = [16, 22, 30, 38, 46, 56, 70, 88];
 const fondoEtapa = (i) => `background:color-mix(in srgb, var(--oro) ${OPAC_ETAPA[i]}%, transparent);color:${OPAC_ETAPA[i] >= 62 ? "var(--negro)" : "var(--texto)"}`;
 const PROB = {Nuevo:5,"No contesta":10,Contactado:20,"Info enviada":25,Seguimiento:30,"Reunión":40,Propuesta:50,"Negociación":65,[GANADO]:100,[PERDIDO]:0,[NO_INTERESA]:0};
-const MOTIVOS_NO = ["No le interesa","No contesta / sin respuesta","No cualifica / no es el perfil","Ya tiene proveedor","Otro"];
+const MOT_NC_CORREO = "No contacto por correo", MOT_NC_TOTAL = "No contacto (correo + 3 llamadas)";
+const MOTIVOS_NO = ["No le interesa","No contesta / sin respuesta",MOT_NC_CORREO,MOT_NC_TOTAL,"No cualifica / no es el perfil","Ya tiene proveedor","Otro"];
 const ORIGENES = ["Manual","Koenraad","Cualificador CEREZUS","Base de datos","Campaña de mailing","Instagram","Facebook","LinkedIn","Web","Referido","Cliente existente","Llamada en frío","Evento","Otro"];
 const MOTIVOS = ["Precio","Eligió la competencia","Sin presupuesto ahora","No era el momento","No responde tras la propuesta","Otro"];
-const TIPOS_NOTA = {nota:"Nota",llamada:"Llamada",whatsapp:"WhatsApp",etapa:"Cambio de etapa",paso:"Próximo paso",asignacion:"Asignación"};
+const TIPOS_NOTA = {nota:"Nota",llamada:"Llamada",correo:"Correo",reunion:"Reunión / visita",whatsapp:"WhatsApp",etapa:"Cambio de etapa",paso:"Próximo paso",asignacion:"Asignación"};
 
 let yo = null;          // perfil del usuario conectado
 let proyectos = [];     // crm_proyectos
@@ -995,6 +996,16 @@ function enlazarArrastreTactil(t, r) {
   const clickOriginal = t.onclick;
   t.onclick = (e) => { if (t._ignorarClick) { e.preventDefault(); return; } if (clickOriginal) clickOriginal.call(t, e); };
 }
+async function cambiarEtapaCad(l, etapa, motivo) {
+  const antes = l.etapa + (l.motivo_perdida && l.etapa === NO_INTERESA ? " (" + l.motivo_perdida + ")" : "");
+  try {
+    const {data, error} = await sb.from("crm_leads").update({etapa, motivo_perdida: motivo, actualizado: new Date().toISOString()}).eq("id", l.id).select().single();
+    if (error) throw error;
+    Object.assign(l, data);
+    await sb.from("crm_actividad").insert({lead_id: l.id, autor_id: yo.id, tipo: "etapa", texto: antes + " → " + etapa + (motivo ? " (" + motivo + ")" : "")});
+    aviso(`${l.empresa}: ${etapa}`); await abrirLead(l.id); render();
+  } catch (err) { fallo(err, "No se pudo cambiar la etapa"); }
+}
 async function moverEtapa(id, etapa) {
   const l = leads.find(x => x.id === id); if (!l || l.etapa === etapa) return;
   const cambios = {etapa, actualizado: new Date().toISOString()}; let motivo = null;
@@ -1031,7 +1042,7 @@ function vPipeline() {
 
 /* Vista de lista: para trabajar leads uno tras otro con filtros rápidos */
 const sinActividad = (l, dias = 7) => { const f = l.actualizado ? new Date(l.actualizado) : null; return !f || (Date.now() - f) / 864e5 > dias; };
-const FILTROS_RAPIDOS = [["todos", "Todos", () => true], ["pendientes", "Hoy y atrasados", l => difDias(l.proximo_paso_fecha) !== null && difDias(l.proximo_paso_fecha) <= 0], ["vencidas", "Vencidas", l => difDias(l.proximo_paso_fecha) !== null && difDias(l.proximo_paso_fecha) < 0], ["hoy", "Hoy", l => difDias(l.proximo_paso_fecha) === 0], ["manana", "Mañana", l => difDias(l.proximo_paso_fecha) === 1], ["proximas", "Próximas", l => difDias(l.proximo_paso_fecha) > 1], ["sinpaso", "Sin próximo paso", l => !l.proximo_paso_fecha], ["sinact", "Sin actividad 7 días", l => sinActividad(l)]];
+const FILTROS_RAPIDOS = [["todos", "Todos", () => true], ["pendientes", "Hoy y atrasados", l => difDias(l.proximo_paso_fecha) !== null && difDias(l.proximo_paso_fecha) <= 0], ["vencidas", "Vencidas", l => difDias(l.proximo_paso_fecha) !== null && difDias(l.proximo_paso_fecha) < 0], ["hoy", "Hoy", l => difDias(l.proximo_paso_fecha) === 0], ["manana", "Mañana", l => difDias(l.proximo_paso_fecha) === 1], ["proximas", "Próximas", l => difDias(l.proximo_paso_fecha) > 1], ["sinpaso", "Sin próximo paso", l => !l.proximo_paso_fecha], ["sinact", "Sin actividad 7 días", l => sinActividad(l)], ["frio", "📞 Llamadas en frío", paraFrio]];
 /* Último contacto de cada lead: lo último escrito en su historial (notas, llamadas, WhatsApp, correos…), sin contar los cambios automáticos de etapa ni la programación de próximos pasos */
 let ultAct = {}, ultActCargado = 0, ultActCargando = false;
 const TIPOS_NO_CONTACTO = ["etapa", "paso"];
@@ -1046,6 +1057,52 @@ async function cargarUltAct(forzar) {
   if (JSON.stringify(m) !== antes && typeof render === "function") render();
 }
 const ICONO_ACT = {llamada: "📞", whatsapp: "💬", email: "✉️", correo: "✉️", reunion: "🤝", nota: "📝"};
+
+/* ===== A1/A2 · Registro de actividad con un clic y cadencia de contacto (doc 24) =====
+   correo: texto «1.er correo» / «2.º correo» / «3.er correo»; llamada: «Contesta», «No contesta», «Interesado», «No interesado»;
+   reunion: «Reunión / visita». A cada una se le añade « · cliente nuevo» o « · cliente existente» según tenga ventas. */
+const LLAM_RES = ["Contesta", "No contesta", "Interesado", "No interesado"];
+const CORREOS_N = ["1.er correo", "2.º correo", "3.er correo"];
+function esClienteExistente(l) {
+  const k = normEmp(l.empresa), ids = leads.filter(x => x.id === l.id || (k && normEmp(x.empresa) === k)).map(x => x.id);
+  return compras.some(c => ids.includes(c.lead_id) && c.estado !== "anulado" && c.estado !== "presupuesto");
+}
+const llamSinContacto = (t) => /^no contest/i.test(String(t || ""));
+const llamConContacto = (t) => /^(contest|interesad|no interesad)/i.test(String(t || ""));
+/* Estado de la cadencia de un lead a partir de su historial */
+function cadencia(l, act) {
+  const ord = act.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  let correos = 0, llamNo = 0, contesto = false, iniFrio = null;
+  ord.forEach(a => {
+    if (a.tipo === "correo") { const m = String(a.texto).match(/^([123])/); if (m) correos = Math.max(correos, +m[1]); }
+    if (a.tipo === "etapa" && String(a.texto).includes(MOT_NC_CORREO)) iniFrio = a.fecha;
+    if (a.tipo === "llamada" && llamConContacto(a.texto)) contesto = true;
+    if (a.tipo === "reunion") contesto = true;
+  });
+  ord.forEach(a => { if (a.tipo === "llamada" && llamSinContacto(a.texto) && (!iniFrio || a.fecha >= iniFrio)) llamNo++; });
+  const descCorreo = l.etapa === NO_INTERESA && l.motivo_perdida === MOT_NC_CORREO, descTotal = l.etapa === NO_INTERESA && l.motivo_perdida === MOT_NC_TOTAL;
+  let msg = "", accion = null;
+  if (descTotal) msg = "Descartado definitivo: sin contacto tras los 3 correos y 3 llamadas.";
+  else if (contesto && descCorreo) { msg = "Ha contestado: sácalo de la lista de llamadas en frío y sigue el pipeline."; accion = ["volver", "Pasar a «Contactado»"]; }
+  else if (contesto) msg = "Ha contestado: fuera de la cadencia, sigue el pipeline normal.";
+  else if (descCorreo) {
+    if (llamNo >= 3) { msg = "3.ª llamada sin respuesta: ¿descartar definitivamente?"; accion = ["total", "Descartar definitivo"]; }
+    else msg = `Llamadas en frío: ${llamNo}/3 sin contacto. Toca la ${llamNo + 1}.ª llamada.`;
+  } else if (!ETAPAS_VIVAS.includes(l.etapa)) msg = "";
+  else if (correos < 3) msg = correos ? `Toca el ${CORREOS_N[correos]} (${correos}/3 enviados).` : "Toca el 1.er correo.";
+  else { msg = "3 correos sin respuesta: ¿descartar por «No contacto por correo» y pasar a llamadas en frío?"; accion = ["correo", "Descartar y pasar a llamadas"]; }
+  return {correos, llamNo, contesto, descCorreo, descTotal, msg, accion};
+}
+function bloqueActividadRapida(l, act) {
+  const c = cadencia(l, act);
+  return `<div class="bloque" style="padding:12px 14px"><div class="etiq" style="margin-bottom:8px">Registrar actividad <small style="text-transform:none;letter-spacing:0;color:var(--texto3)">· ${esClienteExistente(l) ? "cliente existente" : "cliente nuevo"}</small></div>
+    <div class="filtros" style="margin-bottom:6px">${CORREOS_N.map((t, i) => `<button class="chip" data-act-correo="${t}" ${i < c.correos ? 'aria-pressed="true"' : ""}>✉️ ${t}</button>`).join("")}</div>
+    <div class="filtros" style="margin-bottom:6px">${LLAM_RES.map(t => `<button class="chip" data-llamada="${t}">📞 ${t}</button>`).join("")}</div>
+    <div class="filtros"><button class="chip" data-act-reunion="1">🤝 Reunión / visita</button></div>
+    ${c.msg ? `<div style="margin-top:8px;font-size:13px;color:${c.accion ? "var(--aviso)" : "var(--texto2)"}">➜ ${esc(c.msg)}${c.accion ? ` <button class="btn" type="button" data-cad="${c.accion[0]}" style="margin-left:6px">${esc(c.accion[1])}</button>` : ""}</div>` : ""}</div>`;
+}
+/* Lista para campañas de llamadas en frío: descartados por correo */
+const paraFrio = (l) => l.etapa === NO_INTERESA && l.motivo_perdida === MOT_NC_CORREO;
 function celdaUltAct(l) {
   const a = ultAct[l.id]; if (!a) return `<span style="color:var(--texto3)">Sin contactos</span>`;
   const d = fechaISO(new Date(a.fecha)), n = -difDias(d), txt = String(a.texto || "").replace(/\s+/g, " ").trim();
@@ -1054,12 +1111,12 @@ function celdaUltAct(l) {
 }
 function vLista(Ls) {
   cargarUltAct();
-  const base = filtroEtapaLista ? Ls.filter(l => l.etapa === filtroEtapaLista) : Ls.filter(esActivo);
+  const base = filtroEtapaLista ? Ls.filter(l => l.etapa === filtroEtapaLista) : Ls.filter(l => filtroRapido === "frio" ? paraFrio(l) : esActivo(l));
   const fr = FILTROS_RAPIDOS.find(f => f[0] === filtroRapido) || FILTROS_RAPIDOS[0];
   const ls = base.filter(fr[2]).sort((a, b) => ordenPrio(a) - ordenPrio(b) || (a.proximo_paso_fecha || "9999").localeCompare(b.proximo_paso_fecha || "9999") || String(a.empresa).localeCompare(String(b.empresa), "es"));
   const cont = ETAPAS.map(e => [e, Ls.filter(l => l.etapa === e).length]);
   return `<div class="etapas-cont">${cont.map(([e, n]) => `<button class="etapa-cont${filtroEtapaLista === e ? " activa" : ""}${CERRADAS.includes(e) ? " cerr" : ""}" data-fetapa="${esc(e)}" aria-pressed="${filtroEtapaLista === e}"><span>${esc(e)}</span><b>${n}</b></button>`).join("")}</div>
-  <div class="filtros" style="margin:10px 0">${FILTROS_RAPIDOS.map(([k, t, f]) => `<button class="chip" data-frapido="${k}" aria-pressed="${filtroRapido === k}">${t} <span style="color:var(--texto3)">${base.filter(f).length}</span></button>`).join("")}
+  <div class="filtros" style="margin:10px 0">${FILTROS_RAPIDOS.map(([k, t, f]) => `<button class="chip" data-frapido="${k}" aria-pressed="${filtroRapido === k}">${t} <span style="color:var(--texto3)">${(k === "frio" ? Ls : base).filter(f).length}</span></button>`).join("")}
     ${filtroEtapaLista ? `<button class="btn-texto" data-fetapa="">Quitar filtro «${esc(filtroEtapaLista)}» ×</button>` : ""}</div>
   <div class="tabla-env"><table class="tabla-lista"><thead><tr><th>Empresa</th><th>Prioridad</th><th>Proyecto</th><th>Etapa</th><th>Interés</th><th>Último contacto</th><th>Próximo paso</th><th>Teléfono</th><th>Comercial</th><th class="num">Valor</th></tr></thead><tbody>
   ${ls.map(l => `<tr class="clic" data-lead="${l.id}"><td><b style="font-weight:600">${esc(l.empresa)}</b><small style="display:block;color:var(--texto3)">${esc(l.contacto || "Sin contacto")}${linkedinDe(l) ? ` · <a href="${esc(linkedinDe(l))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#4a90d9;font-weight:600">LinkedIn</a>` : ""}</small></td><td>${pildoraPrio(l.prioridad)}</td><td>${etiquetaProy(l.proyecto_id)}</td><td>${esc(l.etapa)}</td><td>${pildoraInteres(l.interes) || `<span style="color:var(--texto3)">—</span>`}</td><td>${celdaUltAct(l)}</td>
@@ -2352,7 +2409,7 @@ async function abrirLead(id) { ultActCargado = 0;
     <button class="btn" id="reunion-lead" style="align-self:flex-start">📅 Programar reunión</button>
     ${catalogoDe(l.proyecto_id).length && tieneFicha(l.proyecto_id) ? "" : bloquePresupuestos(l)}
     ${tieneFicha(l.proyecto_id) ? bloqueCompras(l) : ""}
-    <div><div class="etiq" style="margin-bottom:8px">Registrar llamada</div><div class="filtros">${["Contestó", "No contestó", "Volver a llamar"].map(t => `<button class="chip" data-llamada="${t}">${t}</button>`).join("")}</div></div>
+    ${bloqueActividadRapida(l, act)}
     <form id="f-nota"><div class="campo"><label for="nota-txt">Añadir nota</label><textarea id="nota-txt" placeholder="Qué ha pasado"></textarea></div><button class="btn" type="submit">Guardar nota</button></form>
     <div class="rejilla-campos">
       <div class="campo"><label for="l-etapa">Etapa</label><select id="l-etapa">${ETAPAS.map(e => `<option ${e === l.etapa ? "selected" : ""}>${e}</option>`).join("")}</select></div>
@@ -2409,8 +2466,21 @@ async function abrirLead(id) { ultActCargado = 0;
     if (error) throw error;
     Object.assign(l, data);
   };
+  const tipoCli = () => " · " + (esClienteExistente(l) ? "cliente existente" : "cliente nuevo");
+  const registrar = async (tipo, texto, ok) => {
+    try { await nota(tipo, texto + tipoCli()); await actualizar({actualizado: new Date().toISOString()}); aviso(ok); ultActCargado = 0; await abrirLead(l.id); render(); } catch (e) { fallo(e, "No se pudo guardar"); }
+  };
   capa.querySelectorAll("[data-llamada]").forEach(b => b.onclick = async () => {
-    try { await nota("llamada", b.dataset.llamada); await actualizar({actualizado: new Date().toISOString()}); aviso("Llamada registrada"); abrirLead(l.id); render(); } catch (e) { fallo(e, "No se pudo guardar"); }
+    await registrar("llamada", b.dataset.llamada, "Llamada registrada");
+    if (llamConContacto(b.dataset.llamada) && paraFrio(l) && confirm(`${l.empresa} ha contestado. ¿Sacarlo de llamadas en frío y pasarlo a «Contactado»?`)) await cambiarEtapaCad(l, "Contactado", null);
+  });
+  capa.querySelectorAll("[data-act-correo]").forEach(b => b.onclick = () => registrar("correo", b.dataset.actCorreo, b.dataset.actCorreo + " registrado"));
+  capa.querySelectorAll("[data-act-reunion]").forEach(b => b.onclick = () => registrar("reunion", "Reunión / visita", "Reunión / visita registrada"));
+  capa.querySelectorAll("[data-cad]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.cad;
+    if (k === "correo" && confirm(`¿Pasar ${l.empresa} a «Descartado» con motivo «${MOT_NC_CORREO}»? Entra en la lista de llamadas en frío.`)) await cambiarEtapaCad(l, NO_INTERESA, MOT_NC_CORREO);
+    if (k === "total" && confirm(`¿Descartar definitivamente ${l.empresa} con motivo «${MOT_NC_TOTAL}»?`)) await cambiarEtapaCad(l, NO_INTERESA, MOT_NC_TOTAL);
+    if (k === "volver") await cambiarEtapaCad(l, "Contactado", null);
   });
   $("#f-nota").onsubmit = async (e) => {
     e.preventDefault(); const t = $("#nota-txt").value.trim(); if (!t) return;
