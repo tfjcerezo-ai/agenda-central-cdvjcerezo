@@ -2162,7 +2162,9 @@ function importarLeads() {
 }
 
 /* ===== NUEVO LEAD ===== */
-/* Aviso de leads duplicados (doc 24, B2): mismo correo, mismo teléfono (últimas 9 cifras) o nombre de empresa igual o muy parecido */
+/* Aviso de leads duplicados (doc 24, B2): mismo correo, mismo teléfono (últimas 9 cifras) o nombre de empresa igual o muy parecido.
+   Una misma empresa puede tener varias oportunidades (otro presupuesto, otro proyecto, una ya ganada): eso NO es duplicado.
+   Solo se avisa si la coincidencia es del mismo proyecto, sigue abierta y aún no tiene propuesta. */
 function posiblesDuplicados(f) {
   const tel = (t) => String(t || "").replace(/\D/g, "").slice(-9), em = String(f.email || "").trim().toLowerCase(), tf = tel(f.telefono || f.movil), ne = normEmp(f.empresa);
   return leads.filter(x => {
@@ -2198,8 +2200,9 @@ function nuevoLead() {
     </div>`, async () => {
     const empresa = $("#n-empresa").value.trim(); if (!empresa) return "La empresa es obligatoria.";
     const proyecto_id = $("#n-proy").value;
-    const dups = posiblesDuplicados({empresa, email: $("#n-email").value, telefono: $("#n-tel").value});
-    if (dups.length && !confirm(`⚠ Puede que este lead ya exista:\n\n${dups.slice(0, 6).map(x => `• ${x.empresa} — ${x.etapa} · ${nomProy(x.proyecto_id)}${x.contacto ? " · " + x.contacto : ""}`).join("\n")}${dups.length > 6 ? `\n… y ${dups.length - 6} más` : ""}\n\n¿Crearlo igualmente? (Cancelar = no crear y revisar el existente)`))
+    const dups = posiblesDuplicados({empresa, email: $("#n-email").value, telefono: $("#n-tel").value})
+      .filter(x => x.proyecto_id === proyecto_id && esActivo(x) && !presupuestos.some(p => p.lead_id === x.id && p.estado !== "borrador"));
+    if (dups.length && !confirm(`⚠ Puede que este lead ya exista:\n\n${dups.slice(0, 6).map(x => `• ${x.empresa} — ${x.etapa} · ${nomProy(x.proyecto_id)}${x.contacto ? " · " + x.contacto : ""}`).join("\n")}${dups.length > 6 ? `\n… y ${dups.length - 6} más` : ""}\n\nEs el mismo proyecto, sigue abierto y aún no tiene propuesta.\n¿Crearlo igualmente? (Aceptar = es otra oportunidad distinta · Cancelar = no crear y revisar el existente)`))
       return `No se ha creado. Ya existe: ${dups.slice(0, 3).map(x => x.empresa + " (" + x.etapa + ")").join(", ")}. Búscalo en el Pipeline.`;
     const fila = {
       empresa, proyecto_id, contacto: $("#n-contacto").value.trim() || null, cargo: $("#n-cargo").value.trim() || null,
