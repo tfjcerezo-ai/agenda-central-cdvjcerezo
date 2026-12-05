@@ -2543,7 +2543,7 @@ async function abrirLead(id) { ultActCargado = 0;
     if (llamConContacto(t) && paraFrio(l) && confirm(`${l.empresa} ha contestado. ¿Sacarlo de llamadas en frío y pasarlo a «Contactado»?`)) return cambiarEtapaCad(l, "Contactado", null);
     await abrirLead(l.id); render();
   });
-  capa.querySelectorAll("[data-act-correo]").forEach(b => b.onclick = () => correoN(+b.dataset.actCorreo, true));
+  capa.querySelectorAll("[data-act-correo]").forEach(b => b.onclick = () => correoModal(l, +b.dataset.actCorreo, () => correoN(+b.dataset.actCorreo, true)));
   capa.querySelectorAll("[data-act-reunion]").forEach(b => b.onclick = async () => { try { await registrar("reunion", "Reunión / visita", "Reunión / visita registrada", true); await marcarResp("respondio"); } catch (e) { return; } await abrirLead(l.id); render(); });
   capa.querySelectorAll("[data-sug-tipo]").forEach(b => b.onclick = async () => { try { await actualizar({tipo_cliente: "Instalador / distribuidor", actualizado: new Date().toISOString()}); aviso("Tipo de cliente: Instalador / distribuidor"); await abrirLead(l.id); render(); } catch (e) { fallo(e, "No se pudo guardar"); } });
   capa.querySelectorAll("[data-resp]").forEach(b => b.onclick = async () => {
@@ -2563,7 +2563,7 @@ async function abrirLead(id) { ultActCargado = 0;
   });
   capa.querySelectorAll("[data-cad]").forEach(b => b.onclick = async () => {
     const k = b.dataset.cad;
-    if (k.startsWith("correo")) return correoN(+k.slice(6), false);
+    if (k.startsWith("correo")) return correoModal(l, +k.slice(6), () => correoN(+k.slice(6), false));
     if (k === "frio" && confirm(`¿Pasar ${l.empresa} a «No contesta» para la campaña de llamadas en frío?`)) await cambiarEtapaCad(l, ETAPA_FRIO, null);
     if (k === "total" && confirm(`¿Descartar definitivamente ${l.empresa} con motivo «${MOT_NC_TOTAL}»?`)) await cambiarEtapaCad(l, NO_INTERESA, MOT_NC_TOTAL);
     if (k === "volver") { await marcarResp("respondio"); await cambiarEtapaCad(l, "Contactado", null); }
@@ -2724,6 +2724,42 @@ async function sincronizarCliente(l, cambios) {
 }
 
 /* ===== MODAL ===== */
+/* B1 · Correo n de la campaña: se prepara con la plantilla y se deja en «Borradores» de javier@induvec.com (no se envía).
+   alHecho() registra el correo en el CRM y propone mover el lead a su etapa. */
+const rellenar = (t, l) => String(t || "").replace(/\{empresa\}/g, l.empresa || "").replace(/\{contacto\}/g, l.contacto || "").replace(/\{nombre\}/g, String(l.contacto || "").trim().split(/\s+/)[0] || "");
+async function correoModal(l, n, alHecho) {
+  let pl = [];
+  if (esDir()) { const r = await sb.from("crm_plantillas").select("*"); pl = r.error ? [] : r.data || []; }
+  const t = pl.find(x => x.proyecto_id === l.proyecto_id && x.n === n) || pl.find(x => x.proyecto_id === "todos" && x.n === n) || {asunto: "", cuerpo: ""};
+  const para = l.email || "";
+  modal(`<h3>✉️ ${CORREOS_N[n - 1]} · ${esc(l.empresa)}</h3>
+    <div class="rejilla-campos">
+      <div class="campo" style="grid-column:1/-1"><label for="cm-para">Para</label><input id="cm-para" type="email" value="${esc(para)}" placeholder="correo del cliente"></div>
+      <div class="campo" style="grid-column:1/-1"><label for="cm-asunto">Asunto</label><input id="cm-asunto" value="${esc(rellenar(t.asunto, l))}"></div>
+      <div class="campo" style="grid-column:1/-1"><label for="cm-texto">Texto</label><textarea id="cm-texto" rows="12">${esc(rellenar(t.cuerpo, l))}</textarea></div>
+    </div>
+    <p style="font-size:12px;color:var(--texto3)">Se guarda en la carpeta <b>Borradores de javier@induvec.com</b> con copia a comercial@induvec.com. <b>No se envía</b>: lo revisas y lo envías tú desde tu correo.
+      En las plantillas puedes usar {nombre}, {contacto} y {empresa}.</p>
+    <div class="filtros" style="margin-top:6px">${esDir() ? `<button type="button" class="btn" id="cm-plantilla">💾 Guardar como plantilla de ${esc(nomProy(l.proyecto_id))}</button>` : ""}<button type="button" class="btn" id="cm-solo">✓ Ya lo envié: solo apuntar</button></div>`,
+  async () => {
+    const pa = $("#cm-para").value.trim(), as = $("#cm-asunto").value.trim(), tx = $("#cm-texto").value;
+    if (!pa) return "Falta el correo del cliente.";
+    if (!as || !tx.trim()) return "Faltan el asunto o el texto.";
+    const {data, error} = await sb.functions.invoke("crear-borrador", {body: {lead_id: l.id, para: pa, asunto: as, texto: tx}});
+    if (error || !data || !data.ok) return "No se pudo dejar el borrador: " + ((data && data.error) || (error && error.message) || "sin respuesta");
+    if (!l.email) { await sb.from("crm_leads").update({email: pa}).eq("id", l.id); l.email = pa; }
+    aviso("Borrador guardado en " + data.carpeta + " de " + data.cuenta);
+    setTimeout(() => alHecho(), 0);
+  }, "📥 Dejar en borradores");
+  const g = $("#cm-plantilla"); if (g) g.onclick = async () => {
+    const fila = {proyecto_id: l.proyecto_id, n, asunto: $("#cm-asunto").value.trim(), cuerpo: $("#cm-texto").value, actualizado: new Date().toISOString()};
+    if (!fila.asunto || !fila.cuerpo.trim()) return aviso("Escribe asunto y texto antes de guardar la plantilla", true);
+    if (!confirm("Se guardará tal cual, sin sustituir el nombre de este cliente por {nombre}/{empresa}. ¿Guardar como plantilla del " + CORREOS_N[n - 1] + "?")) return;
+    const {error} = await sb.from("crm_plantillas").upsert(fila, {onConflict: "proyecto_id,n"});
+    error ? fallo(error, "No se pudo guardar la plantilla") : aviso("Plantilla guardada");
+  };
+  $("#cm-solo").onclick = () => { cerrarCapa(); alHecho(); };
+}
 function modal(html, alEnviar, txtOk) {
   const capa = $("#capa");
   capa.innerHTML = `<div class="modal"><form class="modal-caja" id="f-modal">${html}<div class="error" id="err" hidden></div><div class="modal-acciones"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn btn-oro" type="submit">${txtOk || "Guardar"}</button></div></form></div>`;
