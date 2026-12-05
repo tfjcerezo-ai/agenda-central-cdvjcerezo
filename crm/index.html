@@ -2121,6 +2121,55 @@ function nuevoLead() {
 }
 
 /* ===== FICHA DEL LEAD ===== */
+/* ===== Documentos enviados al cliente (almacén privado «crm-documentos») ===== */
+const BUCKET_DOCS = "crm-documentos";
+const tamTxt = (b) => !b ? "" : b > 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+function bloqueDocumentos(l) {
+  const pz = presupuestos.filter(p => p.lead_id === l.id);
+  return `<details class="bloque" style="padding:12px 14px" open id="docs-bloque"><summary class="etiq" style="cursor:pointer;list-style:none">▸ Documentos enviados <span id="docs-n" style="text-transform:none;letter-spacing:0;color:var(--texto3)"></span></summary>
+    <ul class="lista" id="docs-lista" style="margin:10px 0 8px"><li style="color:var(--texto3)">Cargando…</li></ul>
+    <form id="docs-form" class="rejilla-campos" style="margin-top:6px">
+      <div class="campo" style="grid-column:1/-1"><label for="docs-file">Archivo (PDF, Word, Excel, imagen · máx. 20 MB)</label><input id="docs-file" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp" required></div>
+      <div class="campo"><label for="docs-nota">Nota</label><input id="docs-nota" placeholder="Ej.: oferta enviada a Jaime por correo"></div>
+      <div class="campo"><label for="docs-pz">Propuesta (opcional)</label><select id="docs-pz"><option value="">—</option>${pz.map(p => `<option value="${p.id}">${esc(p.numero || "#" + p.id)} · ${eur(+p.subtotal || 0)}</option>`).join("")}</select></div>
+      <div class="filtros" style="grid-column:1/-1"><button class="btn btn-oro" type="submit">+ Subir documento</button></div>
+    </form></details>`;
+}
+async function cargarDocumentos(capa, l) {
+  const ul = capa.querySelector("#docs-lista"); if (!ul) return;
+  const {data, error} = await sb.from("crm_documentos").select("*").eq("lead_id", l.id).order("creado", {ascending: false});
+  if (error) { ul.innerHTML = `<li style="color:var(--texto3)">El apartado de documentos aún no está activado en la base de datos.</li>`; const f = capa.querySelector("#docs-form"); if (f) f.hidden = true; return; }
+  capa.querySelector("#docs-n").textContent = data.length || "";
+  const numPz = (id) => { const p = presupuestos.find(x => x.id === id); return p ? (p.numero || "#" + p.id) : ""; };
+  ul.innerHTML = data.length ? data.map(d => `<li style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span style="flex:1;min-width:0"><b style="font-weight:600;word-break:break-word">📄 ${esc(d.nombre)}</b>
+      <small style="display:block;color:var(--texto3)">${esc(fF(String(d.creado).slice(0, 10)))} · ${esc(nomPersona(d.subido_por))}${d.tamano ? " · " + tamTxt(d.tamano) : ""}${d.presupuesto_id ? " · Propuesta " + esc(numPz(d.presupuesto_id)) : ""}</small>
+      ${d.nota ? `<small style="display:block;color:var(--texto2)">${esc(d.nota)}</small>` : ""}</span>
+      <span class="filtros" style="gap:6px;flex-shrink:0"><button class="btn" type="button" data-doc-ver="${esc(d.ruta)}">Ver</button><button class="btn-texto" type="button" data-doc-bajar="${esc(d.ruta)}" data-doc-nombre="${esc(d.nombre)}">Descargar</button></span></li>`).join("")
+    : `<li style="color:var(--texto3)">Aún no hay documentos. Sube aquí cada presupuesto u oferta que envíes.</li>`;
+  const url = async (ruta, nombre) => { const {data: s, error: e} = await sb.storage.from(BUCKET_DOCS).createSignedUrl(ruta, 300, nombre ? {download: nombre} : undefined); if (e) { fallo(e, "No se pudo abrir el documento"); return null; } return s.signedUrl; };
+  ul.querySelectorAll("[data-doc-ver]").forEach(b => b.onclick = async () => { const u = await url(b.dataset.docVer); if (u) window.open(u, "_blank", "noopener"); });
+  ul.querySelectorAll("[data-doc-bajar]").forEach(b => b.onclick = async () => { const u = await url(b.dataset.docBajar, b.dataset.docNombre); if (u) location.href = u; });
+}
+function enlazarDocumentos(capa, l) {
+  cargarDocumentos(capa, l);
+  const f = capa.querySelector("#docs-form"); if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const file = capa.querySelector("#docs-file").files[0]; if (!file) return aviso("Elige un archivo", true);
+    if (file.size > 20971520) return aviso("El archivo pasa de 20 MB", true);
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Subiendo…";
+    const limpio = file.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\-]+/g, "_").slice(-120);
+    const ruta = `${l.id}/${Date.now()}-${limpio}`;
+    try {
+      const up = await sb.storage.from(BUCKET_DOCS).upload(ruta, file, {contentType: file.type || "application/octet-stream", upsert: false}); if (up.error) throw up.error;
+      const pzId = +capa.querySelector("#docs-pz").value || null, nota = capa.querySelector("#docs-nota").value.trim() || null;
+      const ins = await sb.from("crm_documentos").insert({lead_id: l.id, presupuesto_id: pzId, nombre: file.name, ruta, tipo: file.type || null, tamano: file.size, nota}); if (ins.error) throw ins.error;
+      await sb.from("crm_actividad").insert({lead_id: l.id, autor_id: yo.id, tipo: "nota", texto: `📄 Documento subido: ${file.name}${nota ? " · " + nota : ""}`});
+      aviso("Documento guardado"); f.reset(); cargarDocumentos(capa, l);
+    } catch (err) { fallo(err, "No se pudo subir el documento"); }
+    btn.disabled = false; btn.textContent = "+ Subir documento";
+  };
+}
+
 /* ===== Informe CEREZUS y personas de contacto (doc 20 · opción B) — se guarda en crm_leads.extra ===== */
 const ENCAJES = ["Muy alto", "Alto", "Medio-alto", "Medio", "Bajo", "Por verificar"];
 const ESTADOS_PERS = ["pendiente", "contactado", "reunión", "descartado"];
@@ -2299,6 +2348,7 @@ async function abrirLead(id) { ultActCargado = 0;
     ${bloqueCliente}
     ${bloqueCerezus(l)}
     ${bloquePersonas(l)}
+    ${bloqueDocumentos(l)}
     <button class="btn" id="reunion-lead" style="align-self:flex-start">📅 Programar reunión</button>
     ${catalogoDe(l.proyecto_id).length && tieneFicha(l.proyecto_id) ? "" : bloquePresupuestos(l)}
     ${tieneFicha(l.proyecto_id) ? bloqueCompras(l) : ""}
@@ -2344,6 +2394,7 @@ async function abrirLead(id) { ultActCargado = 0;
   enlazarEntregasFicha();
   enlazarCerezus(capa, l);
   enlazarVerificacion(capa, l);
+  enlazarDocumentos(capa, l);
   const nc = $("#nueva-compra"); if (nc) nc.onclick = () => editarCompra(l, null);
   const np = $("#nuevo-presupuesto"); if (np) np.onclick = () => editarPresupuesto(l, null);
   capa.querySelectorAll("[data-presupuesto]").forEach(b => b.onclick = () => editarPresupuesto(l, +b.dataset.presupuesto));
