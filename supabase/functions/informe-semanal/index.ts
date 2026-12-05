@@ -156,7 +156,11 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
       const rg = rango(per, desp, hoy), rgA = rango(per, desp + 1, hoy), r = calc(rg, proy, com), a = calc(rgA, proy, com);
       const porCom = perfiles.filter(p => p.activo).map(p => [p, calc(rg, proy, p.id)]).filter(([, x]) => x.tocadosN || x.nuevos || x.pzN || x.ganN || x.perN || x.comEq);
       const filtros = (proy === "todos" ? "Todos los proyectos" : proy.startsWith("cuenta:") ? proy.slice(7) : nomProy(proy)) + " · " + (com === "todos" ? "Toda la empresa" : nomPersona(com));
-      return {per, desp, proy, com, rg, rgA, r, a, porCom, filtros, periodo: (PERIODOS.find(p => p[0] === per) || [, per])[1], filas: filasDe(r, a, com)};
+      /* Objetivos marcados para este periodo, proyecto y comercial (A5) */
+      const ob = (ctx.objetivos || []).filter(o => o.periodo === per && String(o.inicio).slice(0, 10) === fechaISO(rg[0]) && o.proyecto === proy && o.comercial === com);
+      const objDe = (k) => { const o = ob.find(x => x.indicador === k); return o ? +o.valor : null; };
+      const filas = filasDe(r, a, com).map(f => { if (f.seccion) return f; const o = objDe(f.clave); return {...f, obj: o, cumpl: o ? Math.round(f.actual / o * 100) : null}; });
+      return {per, desp, proy, com, rg, rgA, r, a, porCom, filtros, periodo: (PERIODOS.find(p => p[0] === per) || [, per])[1], filas, hayObj: filas.some(f => f.obj != null)};
     }
     return {calc, informe, nomPersona, nomProy, pasaFiltro};
   }
@@ -192,12 +196,13 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
     const filaTitulos = (ws, n, titulos) => { const row = ws.getRow(n); titulos.forEach((t, i) => { const c = row.getCell(i + 1); c.value = t; c.font = {name: "Calibri", bold: true, color: {argb: "FF" + NEGRO}}; c.fill = fondo(ORO); c.alignment = {vertical: "middle", horizontal: i ? "center" : "left", wrapText: true}; }); row.height = 22; };
     const fmtEur = '#,##0.00 "€"';
 
-    const ws = wb.addWorksheet("Resumen"); ws.columns = [{width: 10}, {width: 46}, {width: 16}, {width: 16}, {width: 12}];
-    let n = cabecera(ws, "Informe de actividad comercial", 5);
+    const nc = inf.hayObj ? 7 : 5;
+    const ws = wb.addWorksheet("Resumen"); ws.columns = [{width: 10}, {width: 46}, {width: 16}, {width: 16}, {width: 12}, {width: 14}, {width: 12}].slice(0, nc);
+    let n = cabecera(ws, "Informe de actividad comercial", nc);
     const conv = ["Leads nuevos", "Contactados", "Con propuesta", "Ganados"];
     filaTitulos(ws, n, ["", "Embudo de los leads nuevos del periodo", "Leads", "% del paso anterior", ""]); n++;
     conv.forEach((t, i) => { const row = ws.getRow(n++); row.getCell(2).value = t; row.getCell(3).value = inf.r.conv[i]; row.getCell(4).value = i && inf.r.conv[i - 1] ? inf.r.conv[i] / inf.r.conv[i - 1] : null; row.getCell(4).numFmt = "0%"; [2, 3, 4].forEach(c => row.getCell(c).border = borde); });
-    n++; filaTitulos(ws, n, ["", "Indicador", "Este periodo", "Anterior", "Variación"]); n++;
+    n++; filaTitulos(ws, n, ["", "Indicador", "Este periodo", "Anterior", "Variación"].concat(inf.hayObj ? ["Objetivo", "% cumplido"] : [])); n++;
     inf.filas.forEach(f => {
       const row = ws.getRow(n++);
       if (f.seccion) { row.getCell(2).value = f.seccion; row.getCell(2).font = {bold: true, color: {argb: "FF" + ORO}, size: 12}; return; }
@@ -205,11 +210,13 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
       if (f.eur) { row.getCell(3).numFmt = fmtEur; row.getCell(4).numFmt = fmtEur; }
       row.getCell(3).font = {bold: true}; if (f.est) row.getCell(2).font = {italic: true, color: {argb: "FF777777"}};
       row.getCell(5).font = {color: {argb: f.var == null || f.var > 0 ? "FF2E7D32" : f.var < 0 ? "FFC62828" : "FF777777"}};
-      [3, 4, 5].forEach(c => row.getCell(c).alignment = {horizontal: "right"}); [2, 3, 4, 5].forEach(c => row.getCell(c).border = borde);
+      if (inf.hayObj) { row.getCell(6).value = f.obj; if (f.eur && f.obj != null) row.getCell(6).numFmt = fmtEur; row.getCell(7).value = f.cumpl != null ? f.cumpl / 100 : null; row.getCell(7).numFmt = "0%";
+        if (f.cumpl != null) row.getCell(7).font = {bold: true, color: {argb: f.cumpl >= 100 ? "FF2E7D32" : f.cumpl >= 70 ? "FFB26A00" : "FFC62828"}}; }
+      [3, 4, 5, 6, 7].slice(0, nc - 2).forEach(c => row.getCell(c).alignment = {horizontal: "right"}); [2, 3, 4, 5, 6, 7].slice(0, nc - 1).forEach(c => row.getCell(c).border = borde);
     });
     const res = Object.entries(inf.r.llRes).map(([k, x]) => k + ": " + x).join(" · "), mot = Object.entries(inf.r.perMot).map(([k, x]) => k + ": " + x).join(" · ");
     n++; if (res) ws.getRow(n++).getCell(2).value = "Resultado de las llamadas: " + res; if (mot) ws.getRow(n++).getCell(2).value = "Motivos de pérdida: " + mot;
-    ws.getRow(n++).getCell(2).value = "Objetivo frente a lo conseguido: se activa con los objetivos del cuadro de mando (A5).";
+    if (!inf.hayObj) ws.getRow(n++).getCell(2).value = "Sin objetivos marcados para este periodo (se marcan en el CRM, pantalla Informe → 🎯 Objetivos).";
     const pie = ws.getRow(n + 1).getCell(2); pie.value = NOTA_PIE; pie.font = {size: 8, italic: true, color: {argb: "FF777777"}};
 
     const tabla = (nombre, titulos, anchos, datos, eurCols) => {
@@ -262,16 +269,20 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
       texto(i ? (inf.r.conv[i - 1] ? Math.round(inf.r.conv[i] / inf.r.conv[i - 1] * 100) + " % del paso anterior" : "—") : "del periodo", x + 8, y - 36, {size: 7, color: col("777777")}); });
     y -= 62;
     /* Indicadores */
-    const cx = [M + 6, W - M - 190, W - M - 95, W - M - 6];
+    const cx = inf.hayObj ? [M + 6, W - M - 250, W - M - 185, W - M - 130, W - M - 65, W - M - 6] : [M + 6, W - M - 190, W - M - 95, W - M - 6];
     const cabTabla = (cols) => { sitio(40); pg.drawRectangle({x: M, y: y - 6, width: W - 2 * M, height: 18, color: col(ORO)}); cols.forEach(([t, x, der]) => texto(t, x, y, {font: fb, size: 8.5, color: col(NEGRO), der})); y -= 18; };
     titulo("Indicadores");
-    cabTabla([["Indicador", cx[0]], ["Este periodo", cx[1], 1], ["Anterior", cx[2], 1], ["Variación", cx[3], 1]]);
+    cabTabla(inf.hayObj ? [["Indicador", cx[0]], ["Este periodo", cx[1], 1], ["Objetivo", cx[2], 1], ["% cumplido", cx[3], 1], ["Anterior", cx[4], 1], ["Variación", cx[5], 1]]
+      : [["Indicador", cx[0]], ["Este periodo", cx[1], 1], ["Anterior", cx[2], 1], ["Variación", cx[3], 1]]);
     inf.filas.forEach(fl => {
       if (fl.seccion) { sitio(30); y -= 4; texto(fl.seccion, cx[0], y, {font: fb, size: 10, color: col(ORO)}); y -= 15; return; }
       sitio(16); const v = (x) => fl.eur ? eur(x) : String(x);
       texto(fl.texto, cx[0], y, {font: fl.est ? fi : f, size: 9, color: fl.est ? col("777777") : undefined, max: cx[1] - cx[0] - 70});
-      texto(v(fl.actual), cx[1], y, {font: fb, der: 1}); texto(v(fl.anterior), cx[2], y, {der: 1, color: col("555555")});
-      texto(txtVar(fl.var), cx[3], y, {der: 1, size: 8.5, color: fl.var == null || fl.var > 0 ? col("2E7D32") : fl.var < 0 ? col("C62828") : col("777777")});
+      const colVar = fl.var == null || fl.var > 0 ? col("2E7D32") : fl.var < 0 ? col("C62828") : col("777777");
+      texto(v(fl.actual), cx[1], y, {font: fb, der: 1});
+      if (inf.hayObj) { texto(fl.obj != null ? v(fl.obj) : "—", cx[2], y, {der: 1, color: col("555555")}); texto(fl.cumpl != null ? fl.cumpl + " %" : "—", cx[3], y, {der: 1, font: fb, color: fl.cumpl == null ? col("777777") : fl.cumpl >= 100 ? col("2E7D32") : fl.cumpl >= 70 ? col("B26A00") : col("C62828")});
+        texto(v(fl.anterior), cx[4], y, {der: 1, color: col("555555")}); texto(txtVar(fl.var), cx[5], y, {der: 1, size: 8.5, color: colVar}); }
+      else { texto(v(fl.anterior), cx[2], y, {der: 1, color: col("555555")}); texto(txtVar(fl.var), cx[3], y, {der: 1, size: 8.5, color: colVar}); }
       y -= 5; pg.drawLine({start: {x: M, y}, end: {x: W - M, y}, thickness: 0.4, color: col("DDDDDD")}); y -= 10;
     });
     const res = Object.entries(inf.r.llRes).map(([k, x]) => k + ": " + x).join(" · "), mot = Object.entries(inf.r.perMot).map(([k, x]) => k + ": " + x).join(" · ");
@@ -288,7 +299,7 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
     const lista = (t, filas) => { if (!filas.length) return; titulo(t); filas.forEach(fl => { sitio(14); texto(fl[0], M + 6, y, {max: 300}); texto(fl[1], M + 330, y, {size: 8.5, color: col("555555")}); texto(fl[2], W - M - 6, y, {der: 1, font: fb}); if (fl[3]) { y -= 11; texto(fl[3], M + 14, y, {size: 7.5, color: col("777777"), max: W - 2 * M - 20}); } y -= 14; }); };
     lista("Cierres ganados", inf.r.ganados.map(([l, imp, fe]) => [l.empresa, fDMA(fe), eur(imp)]));
     lista("Cierres perdidos", inf.r.perdidos.map(([l, imp, m, fe]) => [l.empresa, fDMA(fe), eur(imp), "Motivo: " + m]));
-    sitio(30); y -= 8; texto("Objetivo frente a lo conseguido: se activa con los objetivos del cuadro de mando (A5).", M, y, {size: 8, color: col("777777")}); y -= 12;
+    sitio(30); y -= 8; if (!inf.hayObj) { texto("Sin objetivos marcados para este periodo (CRM, pantalla Informe -> Objetivos).", M, y, {size: 8, color: col("777777")}); y -= 12; }
     texto(NOTA_PIE, M, y, {size: 7, font: fi, color: col("777777"), max: W - 2 * M});
     return await doc.save();
   }
@@ -296,7 +307,7 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
   /* Resumen en HTML para el cuerpo del correo */
   function htmlCorreo(inf, urlLogo) {
     const fila = (fl) => fl.seccion ? `<tr><td colspan="3" style="padding:12px 0 4px;color:#${ORO};font-weight:bold">${fl.seccion}</td></tr>` :
-      `<tr><td style="padding:4px 0;border-bottom:1px solid #eee;${fl.est ? "color:#777;font-style:italic" : ""}">${fl.texto}</td><td style="text-align:right;border-bottom:1px solid #eee;font-weight:bold">${fl.eur ? eur(fl.actual) : fl.actual}</td><td style="text-align:right;border-bottom:1px solid #eee;color:${fl.var == null || fl.var > 0 ? "#2E7D32" : fl.var < 0 ? "#C62828" : "#777"};font-size:12px">${txtVar(fl.var)}</td></tr>`;
+      `<tr><td style="padding:4px 0;border-bottom:1px solid #eee;${fl.est ? "color:#777;font-style:italic" : ""}">${fl.texto}</td><td style="text-align:right;border-bottom:1px solid #eee;font-weight:bold">${fl.eur ? eur(fl.actual) : fl.actual}${fl.obj != null ? `<br><small style="font-weight:normal;color:${fl.cumpl >= 100 ? "#2E7D32" : fl.cumpl >= 70 ? "#B26A00" : "#C62828"}">${fl.cumpl} % de ${fl.eur ? eur(fl.obj) : fl.obj}</small>` : ""}</td><td style="text-align:right;border-bottom:1px solid #eee;color:${fl.var == null || fl.var > 0 ? "#2E7D32" : fl.var < 0 ? "#C62828" : "#777"};font-size:12px">${txtVar(fl.var)}</td></tr>`;
     return `<div style="font-family:Calibri,Arial,sans-serif;max-width:620px;color:#1d1d1b">
       <div style="background:#${NEGRO};padding:14px 18px;border-bottom:3px solid #${ORO}">${urlLogo ? `<img src="${urlLogo}" alt="CDV by JCerezo" height="64" style="vertical-align:middle;margin-right:14px">` : ""}<span style="color:#${ORO2};font-size:20px;font-weight:bold;vertical-align:middle">Informe semanal de actividad comercial</span></div>
       <p style="margin:14px 0 4px">${inf.periodo} ${nomRango(inf.rg)} · ${inf.filtros}<br><small style="color:#777">Comparado con ${nomRango(inf.rgA)} · importes sin IVA</small></p>
@@ -306,7 +317,10 @@ import * as PDFLib from "npm:pdf-lib@1.17.1";
       <p style="font-size:11px;color:#777">${NOTA_PIE}</p></div>`;
   }
 
-  raiz.InformeCDV = {crear, rango, nomRango, excel, pdf, htmlCorreo, PERIODOS, MOT_NC_CORREO, MOT_NC_TOTAL, fDMA, eur};
+  /* Indicadores a los que se les puede poner objetivo */
+  const OBJETIVOS = [["tocadosN", "Leads tocados"], ["nuevos", "Leads nuevos"], ["c1", "1.er correo (Contactado)"], ["c2", "2.º correo + catálogo (Info enviada)"], ["c3", "3.er correo (Seguimiento)"],
+    ["llN", "Llamadas a clientes nuevos"], ["llE", "Llamadas a clientes existentes"], ["reuniones", "Reuniones / visitas"], ["pzN", "Propuestas enviadas"], ["pzImp", "Importe de propuestas (€)", 1], ["ganN", "Cierres ganados"], ["ganImp", "Importe ganado (€)", 1]];
+  raiz.InformeCDV = {OBJETIVOS, fechaISO, crear, rango, nomRango, excel, pdf, htmlCorreo, PERIODOS, MOT_NC_CORREO, MOT_NC_TOTAL, fDMA, eur};
 })(typeof globalThis !== "undefined" ? globalThis : window);
 
 
@@ -346,9 +360,11 @@ Deno.serve(async (req) => {
     const [leads, compras, presupuestos, ventas, act, reu, proyectos, perfiles, productos] = await Promise.all([
       todo("crm_leads", "id"), todo("crm_compras", "id"), todo("crm_presupuestos", "id"), todo("ventas", "id"), todo("crm_actividad", "fecha"),
       todo("crm_reuniones", "inicio"), todo("crm_proyectos", "id"), todo("crm_perfiles", "creado"), todo("crm_productos", "orden")]);
+    // Objetivos (A5): si la tabla aún no existe, el informe sale sin ellos
+    const ob = await sb.from("crm_objetivos").select("*"); const objetivos = ob.error ? [] : (ob.data || []);
     // Fechas en hora de Madrid
     const hoy = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Madrid" }));
-    const inf = InformeCDV.crear({ leads, compras, presupuestos, ventas, act, reu, proyectos, perfiles, productos, verComisiones: true }).informe(per, desp, proy, com, hoy);
+    const inf = InformeCDV.crear({ leads, compras, presupuestos, ventas, act, reu, proyectos, perfiles, productos, verComisiones: true, objetivos }).informe(per, desp, proy, com, hoy);
 
     const logo = new Uint8Array(await (await fetch(URL_LOGO)).arrayBuffer());
     const xlsx = new Uint8Array(await InformeCDV.excel(ExcelJS, inf, logo));

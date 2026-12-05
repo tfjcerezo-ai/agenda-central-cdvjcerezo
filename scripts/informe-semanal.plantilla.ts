@@ -49,9 +49,11 @@ Deno.serve(async (req) => {
     const [leads, compras, presupuestos, ventas, act, reu, proyectos, perfiles, productos] = await Promise.all([
       todo("crm_leads", "id"), todo("crm_compras", "id"), todo("crm_presupuestos", "id"), todo("ventas", "id"), todo("crm_actividad", "fecha"),
       todo("crm_reuniones", "inicio"), todo("crm_proyectos", "id"), todo("crm_perfiles", "creado"), todo("crm_productos", "orden")]);
+    // Objetivos (A5): si la tabla aún no existe, el informe sale sin ellos
+    const ob = await sb.from("crm_objetivos").select("*"); const objetivos = ob.error ? [] : (ob.data || []);
     // Fechas en hora de Madrid
     const hoy = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Madrid" }));
-    const inf = InformeCDV.crear({ leads, compras, presupuestos, ventas, act, reu, proyectos, perfiles, productos, verComisiones: true }).informe(per, desp, proy, com, hoy);
+    const inf = InformeCDV.crear({ leads, compras, presupuestos, ventas, act, reu, proyectos, perfiles, productos, verComisiones: true, objetivos }).informe(per, desp, proy, com, hoy);
 
     const logo = new Uint8Array(await (await fetch(URL_LOGO)).arrayBuffer());
     const xlsx = new Uint8Array(await InformeCDV.excel(ExcelJS, inf, logo));
