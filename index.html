@@ -3850,6 +3850,10 @@ try{ renderRegistros(); }catch(e){}
   .tt-sub{font-size:10px;color:var(--gris);margin-top:3px;line-height:1.4}
   .tt-pt{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle}
   .tt-vacio{color:var(--gris);opacity:.45}
+  .tt-clic{cursor:pointer} .tt-clic:hover td{background:rgba(201,168,76,.07)}
+  .tt-det{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;display:flex;align-items:center;justify-content:center;padding:16px}
+  .tt-det-caja{background:var(--negro-claro);border:1px solid var(--negro-borde);border-radius:14px;max-width:720px;width:100%;max-height:85vh;overflow:auto;padding:18px}
+  .tt-det-fila{display:grid;grid-template-columns:86px 1fr auto auto;gap:10px;align-items:start;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px}
   `;
   document.head.appendChild(st);
 })();
@@ -3859,8 +3863,10 @@ function ttCorto(h){const t=Math.round((Number(h)||0)*60);if(!t)return '';const 
 function ttNombre(k){const c=claveAG(k);const p=PROY_AG.find(x=>x.k===c);return p?p.nombre:(PNOMBRES[c]||k||'Sin proyecto');}
 function ttMover(n){const [y,m]=ttMes.split('-').map(Number);const d=new Date(y,m-1+n,1);ttMes=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');renderTablasTiempo();}
 function ttAgrupar(lista,clave){const m={};lista.forEach(r=>{const k=clave(r);const x=m[k]=m[k]||{k,h:0,v:0,n:0,sub:{}};x.h+=Number(r.horas)||0;x.v+=Number(r.valor)||0;x.n++;const a=(r.categoria||'Sin actividad');x.sub[a]=(x.sub[a]||0)+(Number(r.horas)||0);});return Object.values(m).sort((a,b)=>b.h-a.h);}
+/* Las filas pulsables guardan aquí a qué corresponden (sin meter textos en el HTML) */
+let TT_CLICS=[]; const ttReg=(tipo,clave,mes)=>TT_CLICS.push([tipo,clave,mes])-1; const ttDet=(i)=>{ const c=TT_CLICS[i]; if(c) ttDetalle(c[0],c[1],c[2]); };
 function renderTablasTiempo(){
-  const cont=document.getElementById('tablasTiempo'); if(!cont) return;
+  const cont=document.getElementById('tablasTiempo'); if(!cont) return; TT_CLICS=[];
   const [y,m]=ttMes.split('-').map(Number), anio=String(y);
   const delMes=registros.filter(r=>String(r.fecha||'').slice(0,7)===ttMes);
   const delAnio=registros.filter(r=>String(r.fecha||'').slice(0,4)===anio);
@@ -3870,9 +3876,9 @@ function renderTablasTiempo(){
   const porProy=ttAgrupar(delMes,r=>claveAG(r.proyecto));
   const porAct=ttAgrupar(delMes,r=>r.categoria||'Sin actividad');
   const filaProy=x=>{const c=colorProyecto(x.k);const subs=Object.entries(x.sub).sort((a,b)=>b[1]-a[1]).map(([a,h])=>`${escH(a)} ${ttCorto(h)}`).join(' · ');
-    return `<tr><td><span class="tt-pt" style="background:${c}"></span>${escH(ttNombre(x.k))}<div class="tt-barra"><span style="width:${pct(x.h)}%;background:${c}"></span></div><div class="tt-sub">${subs}</div></td><td class="n">${fmtHM(x.h)}</td><td class="n">${pct(x.h)} %</td><td class="n">${Math.round(x.v)}€</td></tr>`;};
+    return `<tr class="tt-clic" onclick="ttDet(${ttReg('mes-proy',x.k)})" title="Ver los registros"><td><span class="tt-pt" style="background:${c}"></span>${escH(ttNombre(x.k))}<div class="tt-barra"><span style="width:${pct(x.h)}%;background:${c}"></span></div><div class="tt-sub">${subs}</div></td><td class="n">${fmtHM(x.h)}</td><td class="n">${pct(x.h)} %</td><td class="n">${Math.round(x.v)}€</td></tr>`;};
   const actTop=porAct.slice(0,10), actResto=porAct.slice(10); if(actResto.length) actTop.push({k:`Otras ${actResto.length} actividades`,h:actResto.reduce((a,x)=>a+x.h,0)});
-  const filaAct=x=>`<tr><td>${escH(x.k)}<div class="tt-barra"><span style="width:${pct(x.h)}%;background:var(--dorado)"></span></div></td><td class="n">${fmtHM(x.h)}</td><td class="n">${pct(x.h)} %</td></tr>`;
+  const filaAct=x=>`<tr${/^Otras \d+ actividades$/.test(x.k)?'':` class="tt-clic" onclick="ttDet(${ttReg('mes-act',x.k)})" title="Ver los registros"`}><td>${escH(x.k)}<div class="tt-barra"><span style="width:${pct(x.h)}%;background:var(--dorado)"></span></div></td><td class="n">${fmtHM(x.h)}</td><td class="n">${pct(x.h)} %</td></tr>`;
   // Acumulado anual: proyecto × mes
   const mesesH=Array.from({length:12},()=>0), mesesV=Array.from({length:12},()=>0);
   const anual={}; delAnio.forEach(r=>{const k=claveAG(r.proyecto), i=Number(String(r.fecha).slice(5,7))-1; if(i<0||i>11) return; const x=anual[k]=anual[k]||{k,m:Array(12).fill(0),h:0,v:0}; const h=Number(r.horas)||0; x.m[i]+=h; x.h+=h; x.v+=Number(r.valor)||0; mesesH[i]+=h; mesesV[i]+=Number(r.valor)||0;});
@@ -3892,7 +3898,7 @@ function renderTablasTiempo(){
   <div class="tt-caja">
     <div class="tt-tit"><span>Acumulado ${y}</span><span style="font-size:13px;color:var(--gris-claro)">${fmtHM(totA)} · ${Math.round(totAV)}€</span></div>
     ${filasA.length?`<div style="overflow-x:auto"><table class="tt-tabla"><thead><tr><th>Proyecto</th>${MESES_TT.map((n,i)=>`<th class="n${colAct(i)}">${n.slice(0,3)}</th>`).join('')}<th class="n">Total</th><th class="n">%</th></tr></thead>
-      <tbody>${filasA.map(x=>`<tr><td style="white-space:nowrap"><span class="tt-pt" style="background:${colorProyecto(x.k)}"></span>${escH(ttNombre(x.k))}</td>${x.m.map((h,i)=>`<td class="n${colAct(i)}${h?'':' tt-vacio'}">${h?ttCorto(h):'·'}</td>`).join('')}<td class="n"><b>${ttCorto(x.h)}</b></td><td class="n">${totA?Math.round(x.h/totA*100):0} %</td></tr>`).join('')}</tbody>
+      <tbody>${filasA.map(x=>`<tr><td style="white-space:nowrap"><span class="tt-pt" style="background:${colorProyecto(x.k)}"></span>${escH(ttNombre(x.k))}</td>${x.m.map((h,i)=>`<td class="n${colAct(i)}${h?' tt-clic':' tt-vacio'}"${h?` onclick="ttDet(${ttReg('anio',x.k,i)})" title="Ver los registros"`:''}>${h?ttCorto(h):'·'}</td>`).join('')}<td class="n"><b>${ttCorto(x.h)}</b></td><td class="n">${totA?Math.round(x.h/totA*100):0} %</td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Total horas</td>${mesesH.map((h,i)=>`<td class="n${colAct(i)}">${h?ttCorto(h):'·'}</td>`).join('')}<td class="n">${ttCorto(totA)}</td><td class="n">100 %</td></tr>
       <tr><td>Valor</td>${mesesV.map((v,i)=>`<td class="n${colAct(i)}">${v?Math.round(v)+'€':'·'}</td>`).join('')}<td class="n">${Math.round(totAV)}€</td><td></td></tr></tfoot></table></div>`
     :`<div class="tt-sub" style="font-size:12px">Sin registros en ${y}.</div>`}
@@ -3900,6 +3906,25 @@ function renderTablasTiempo(){
   ${delMes.length?`<div class="tt-caja"><div class="tt-tit"><span>En qué actividad · ${MESES_TT[m-1]}</span></div>
     <table class="tt-tabla"><thead><tr><th>Actividad</th><th class="n">Tiempo</th><th class="n">%</th></tr></thead><tbody>${actTop.map(filaAct).join('')}</tbody></table></div>`:''}`;
 }
+/* Detalle al pulsar una fila de las tablas de tiempo (doc 24, C1): los registros que suman esas horas */
+function ttDetalle(tipo, clave, mesIdx){
+  const [y,m]=ttMes.split('-').map(Number);
+  let lista, titulo;
+  if(tipo==='mes-proy'){ lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===ttMes&&claveAG(r.proyecto)===clave); titulo=`${ttNombre(clave)} · ${MESES_TT[m-1]} ${y}`; }
+  else if(tipo==='mes-act'){ lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===ttMes&&(r.categoria||'Sin actividad')===clave); titulo=`${clave} · ${MESES_TT[m-1]} ${y}`; }
+  else { const mm=String(mesIdx+1).padStart(2,'0'); lista=registros.filter(r=>String(r.fecha||'').slice(0,7)===`${y}-${mm}`&&claveAG(r.proyecto)===clave); titulo=`${ttNombre(clave)} · ${MESES_TT[mesIdx]} ${y}`; }
+  lista=lista.slice().sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  const tH=lista.reduce((a,r)=>a+(Number(r.horas)||0),0), tV=lista.reduce((a,r)=>a+(Number(r.valor)||0),0);
+  const d=document.createElement('div'); d.className='tt-det'; d.onclick=e=>{ if(e.target===d) d.remove(); };
+  d.innerHTML=`<div class="tt-det-caja"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px"><div style="font-size:16px;color:var(--dorado);font-weight:700">${escH(titulo)}</div><button class="tt-nav" onclick="this.closest('.tt-det').remove()" aria-label="Cerrar">✕</button></div>
+    <div class="tt-sub" style="font-size:12px;margin-bottom:10px">${lista.length} registros · ${fmtHM(tH)} · ${Math.round(tV)}€ · pulsa «Editar» para cambiar uno</div>
+    ${lista.map(r=>`<div class="tt-det-fila"><div>${String(r.fecha||'').slice(0,10).split('-').reverse().join('/')}${r.inicio?`<div class="tt-sub">${escH(r.inicio)}${r.fin?'–'+escH(r.fin):''}</div>`:''}</div>
+      <div>${escH(r.descripcion||'(sin descripción)')}<div class="tt-sub">${escH(tipo==='mes-act'?ttNombre(r.proyecto):(r.categoria||'Sin actividad'))}</div></div>
+      <div class="n" style="white-space:nowrap">${fmtHM(Number(r.horas)||0)}<div class="tt-sub">${Math.round(Number(r.valor)||0)}€</div></div>
+      <button class="tt-nav" style="font-size:11px;padding:3px 8px" onclick="ttEditar(${JSON.stringify(r.id)})">Editar</button></div>`).join('')||'<div class="tt-sub">Sin registros.</div>'}</div>`;
+  document.body.appendChild(d);
+}
+function ttEditar(id){ document.querySelectorAll('.tt-det').forEach(x=>x.remove()); regEditId=id; renderRegistros(); setTimeout(()=>{ const el=document.getElementById('re_desc'); if(el){ el.scrollIntoView({behavior:'smooth',block:'center'}); el.focus(); } },80); }
 const _renderRegistrosTT=renderRegistros;
 renderRegistros=function(){ _renderRegistrosTT(); try{ renderTablasTiempo(); }catch(e){ console.error(e); } };
 try{ renderTablasTiempo(); }catch(e){}
