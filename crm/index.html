@@ -352,7 +352,7 @@ td.num{white-space:nowrap}
       <button data-vista="calendario">Calendario</button>
       <button data-vista="contactos">Contactos</button>
       <button data-vista="propuestas">Propuestas</button>
-      <button data-vista="ventas" data-solo-director hidden>Ventas</button>
+      <button data-vista="ventas" data-solo-director hidden>Ventas</button><button data-vista="informe" data-solo-director hidden>Informe</button>
       <button data-vista="gastos" data-solo-director hidden>Gastos</button>
       <button data-vista="proyectos">Proyectos</button>
       <button data-vista="equipo" data-solo-director hidden>Equipo <span class="cuenta" id="c-equipo"></span></button>
@@ -369,7 +369,7 @@ td.num{white-space:nowrap}
     <button data-vista="contactos">Contactos</button>
     <button data-vista="propuestas">Propuestas</button>
     <button data-vista="proyectos">Proyectos</button>
-    <button data-vista="ventas" data-solo-director hidden>Ventas</button>
+    <button data-vista="ventas" data-solo-director hidden>Ventas</button><button data-vista="informe" data-solo-director hidden>Informe</button>
     <button data-vista="gastos" data-solo-director hidden>Gastos</button>
     <button data-vista="equipo" data-solo-director hidden>Equipo</button>
   </div>
@@ -769,6 +769,7 @@ function render() {
   if (vista === "ventas" && veVentas()) m.innerHTML = vVentas();
   if (vista === "gastos" && esDir()) m.innerHTML = vGastos();
   if (vista === "calendario") m.innerHTML = vCalendario();
+  if (vista === "informe" && esDir()) m.innerHTML = vInforme();
   enlazar(m);
 }
 
@@ -818,6 +819,14 @@ function enlazar(r) {
   r.querySelectorAll("[data-fgasto]").forEach(b => b.onclick = () => { filtroGasto = b.dataset.fgasto; render(); });
   const cg = $("#f-cat-gasto", r); if (cg) cg.onchange = () => { filtroGasto = cg.value || "todos"; render(); };
   r.querySelectorAll("[data-fcont]").forEach(b => b.onclick = () => { filtroContProy = b.dataset.fcont; render(); });
+  r.querySelectorAll("[data-inf-per]").forEach(b => b.onclick = () => { infPer = b.dataset.infPer; infDesp = 0; render(); });
+  r.querySelectorAll("[data-inf-desp]").forEach(b => b.onclick = () => { const d = +b.dataset.infDesp; infDesp = d === 0 ? 0 : Math.max(0, infDesp + d); render(); });
+  r.querySelectorAll("[data-inf-proy]").forEach(b => b.onclick = () => { infProy = b.dataset.infProy; render(); });
+  r.querySelectorAll("[data-inf-com]").forEach(b => b.onclick = () => { infCom = b.dataset.infCom; render(); });
+  r.querySelectorAll("[data-inf-xls]").forEach(b => b.onclick = excelInforme);
+  r.querySelectorAll("[data-inf-pdf]").forEach(b => b.onclick = pdfInforme);
+  r.querySelectorAll("[data-inf-recargar]").forEach(b => b.onclick = () => cargarInforme(true));
+  if (vista === "informe") r.querySelectorAll("[data-abrir-lead]").forEach(b => b.onclick = (e) => { e.preventDefault(); abrirLead(+b.dataset.abrirLead); });
   r.querySelectorAll("[data-fprop]").forEach(b => b.onclick = () => { filtroPropProy = b.dataset.fprop; render(); });
   r.querySelectorAll("[data-fpest]").forEach(b => b.onclick = () => { filtroPropEstado = b.dataset.fpest; render(); });
   r.querySelectorAll("[data-prop]").forEach(tr => tr.onclick = () => { const pz = presupuestos.find(x => x.id === +tr.dataset.prop); const l = pz && leads.find(x => x.id === pz.lead_id); if (l) editarPresupuesto(l, pz.id); });
@@ -2655,6 +2664,159 @@ function modal(html, alEnviar, txtOk) {
 }
 
 /* ===== EQUIPO (solo director) ===== */
+/* ===== A3 · Informe de actividad comercial (doc 24) =====
+   Exacto: leads, etapas, propuestas, ventas, reuniones del calendario y lo registrado con los botones.
+   Estimado: correos y llamadas escritos como nota antes de existir los botones (se cuentan por palabras clave). */
+let infPer = "mes", infDesp = 0, infProy = "todos", infCom = "todos", infDatos = null, infCargado = 0, infCargando = false;
+const PERIODOS_INF = [["semana", "Semana"], ["quincena", "Quincena"], ["mes", "Mes"], ["trimestre", "Trimestre"], ["semestre", "Semestre"], ["anio", "Año"]];
+async function cargarInforme(forzar) {
+  if (infCargando || (!forzar && infDatos && Date.now() - infCargado < 60000)) return;
+  infCargando = true;
+  try {
+    const todo = async (tabla, orden) => { let out = [], i = 0; for (;;) { const {data, error} = await sb.from(tabla).select("*").order(orden).range(i, i + 999); if (error) throw error; out = out.concat(data || []); if (!data || data.length < 1000) break; i += 1000; } return out; };
+    const [act, reu] = await Promise.all([todo("crm_actividad", "fecha"), todo("crm_reuniones", "inicio")]);
+    infDatos = {act, reu}; infCargado = Date.now();
+  } catch (e) { fallo(e, "No se pudo cargar el informe"); }
+  infCargando = false; if (vista === "informe") render();
+}
+/* Rango [ini, fin) del periodo elegido; desp = cuántos periodos hacia atrás */
+function rangoInf(per, desp) {
+  const h = new Date(); h.setHours(0, 0, 0, 0); let ini, fin;
+  if (per === "semana") { ini = new Date(h); ini.setDate(h.getDate() - ((h.getDay() + 6) % 7) - 7 * desp); fin = new Date(ini); fin.setDate(ini.getDate() + 7); }
+  else if (per === "quincena") { let y = h.getFullYear(), m = h.getMonth(), q = h.getDate() > 15 ? 1 : 0; let n = m * 2 + q - desp; y += Math.floor(n / 24); n = ((n % 24) + 24) % 24; m = Math.floor(n / 2); q = n % 2;
+    ini = new Date(y, m, q ? 16 : 1); fin = q ? new Date(y, m + 1, 1) : new Date(y, m, 16); }
+  else { const meses = {mes: 1, trimestre: 3, semestre: 6, anio: 12}[per]; const m0 = Math.floor(h.getMonth() / meses) * meses; ini = new Date(h.getFullYear(), m0 - meses * desp, 1); fin = new Date(ini.getFullYear(), ini.getMonth() + meses, 1); }
+  return [ini, fin];
+}
+const nomRango = ([a, b]) => { const f = new Date(b); f.setDate(f.getDate() - 1); return fDMA(fechaISO(a)).replace(/-/g, "/") + " – " + fDMA(fechaISO(f)).replace(/-/g, "/"); };
+/* Notas automáticas del CRM: no son contactos y no se cuentan como correo o llamada */
+const NOTA_AUTO = /^(Lead creado|Propuesta |Pedido |📄|Compra apuntada|Ha descargado|Contacto nuevo desde|⚠|✓ Verificación|Verificación desmarcada|Informe CEREZUS)/i;
+const RX_CORREO = /\b(correo|e-?mail|mail|emails?)\b/i, RX_LLAM = /\b(llam(o|é|e|ó|ada|adas|ar|amos)|telefone|hablado por tel)/i;
+function clasificarAct(a) {
+  if (a.tipo === "correo") { const m = String(a.texto).match(/^([123])/); return {k: "correo", n: m ? +m[1] : 0, est: false}; }
+  if (a.tipo === "llamada") { const t = String(a.texto); return {k: "llamada", est: false, res: /^no contest/i.test(t) ? "No contesta" : /^no interesad/i.test(t) ? "No interesado" : /^interesad/i.test(t) ? "Interesado" : /^contest/i.test(t) ? "Contesta" : "Otra"}; }
+  if (a.tipo === "reunion") return {k: "reunion", est: false};
+  if (a.tipo === "whatsapp") return {k: "whatsapp", est: false};
+  if (a.tipo === "nota" && !NOTA_AUTO.test(String(a.texto || ""))) {
+    if (RX_LLAM.test(a.texto)) return {k: "llamada", est: true, res: /no (lo |me )?(contest|coge)/i.test(a.texto) ? "No contesta" : "Sin dato (nota)"};
+    if (RX_CORREO.test(a.texto)) return {k: "correo", n: 0, est: true};
+    return {k: "nota", est: false};
+  }
+  return null;
+}
+/* ¿Era cliente existente en esa fecha? (compra viva anterior, de cualquier ficha de la misma empresa) */
+function existenteEn(l, fecha) {
+  if (!l) return false; const k = normEmp(l.empresa), ids = leads.filter(x => x.id === l.id || (k && normEmp(x.empresa) === k)).map(x => x.id), f = String(fecha).slice(0, 10);
+  return compras.some(c => ids.includes(c.lead_id) && c.estado !== "anulado" && c.estado !== "presupuesto" && String(c.fecha || "").slice(0, 10) < f);
+}
+/* Etapa de destino y motivo de una actividad de cambio de etapa */
+function etapaDeAct(a) { const t = String(a.texto || ""); let m = t.match(/→\s*([^(]+?)\s*(?:\((.*)\))?\s*$/); if (m) return {etapa: m[1].trim(), motivo: m[2] || ""}; m = t.match(/^Etapa:\s*([^(]+?)\s*(?:\((.*)\))?$/); return m ? {etapa: m[1].trim(), motivo: ""} : null; }
+/* Cálculo de todos los indicadores de un rango */
+function calcInforme([ini, fin], proy, com) {
+  const dentro = (f) => { const d = new Date(f); return d >= ini && d < fin; };
+  const leadOk = (l) => l && pasaFiltro(l.proyecto_id, proy);
+  const delCom = (l) => com === "todos" || (l && (l.closer_id === com || l.setter_id === com));
+  const L = (id) => leads.find(x => x.id === id);
+  const r = {nuevos: 0, tocados: new Set(), c1: 0, c2: 0, c3: 0, cEst: 0, cSinN: 0, llN: 0, llE: 0, llEst: 0, llRes: {}, reuCal: 0, reuReg: 0, wa: 0,
+    pzN: 0, pzImp: 0, ganN: 0, ganImp: 0, perN: 0, perImp: 0, perMot: {}, descNC: 0, descNCDef: 0, descOtros: 0, comCDV: 0, comEq: 0, notasEst: [], ganados: [], perdidos: []};
+  leads.forEach(l => { if (leadOk(l) && delCom(l) && l.creado && dentro(l.creado)) r.nuevos++; });
+  (infDatos ? infDatos.act : []).forEach(a => {
+    if (!dentro(a.fecha)) return; const l = L(a.lead_id); if (!leadOk(l)) return;
+    if (a.tipo === "etapa") {
+      if (!delCom(l)) return; const e = etapaDeAct(a); if (!e) return;
+      if (e.etapa === GANADO) { r.ganN++; const imp = r2(compras.filter(c => c.lead_id === l.id && c.estado !== "anulado" && c.estado !== "presupuesto").reduce((s, c) => s + (+c.importe || 0), 0)) || +l.valor || 0; r.ganImp += imp; r.ganados.push([l, imp, a.fecha]); }
+      if (e.etapa === PERDIDO) { r.perN++; const imp = +l.valor || 0; r.perImp += imp; const m = e.motivo || "Sin motivo"; r.perMot[m] = (r.perMot[m] || 0) + 1; r.perdidos.push([l, imp, m, a.fecha]); }
+      if (e.etapa === NO_INTERESA) { if (e.motivo === MOT_NC_CORREO) r.descNC++; else if (e.motivo === MOT_NC_TOTAL) r.descNCDef++; else r.descOtros++; }
+      return;
+    }
+    if (com !== "todos" && a.autor_id !== com) return;
+    const c = clasificarAct(a); if (!c) return;
+    r.tocados.add(a.lead_id);
+    if (c.k === "correo") { if (c.est) { r.cEst++; r.notasEst.push(["Correo", l, a]); } else if (c.n === 1) r.c1++; else if (c.n === 2) r.c2++; else if (c.n === 3) r.c3++; else r.cSinN++; }
+    if (c.k === "llamada") { const ex = /cliente existente/.test(a.texto) || (!/cliente nuevo/.test(a.texto) && existenteEn(l, a.fecha)); ex ? r.llE++ : r.llN++; if (c.est) { r.llEst++; r.notasEst.push(["Llamada", l, a]); } r.llRes[c.res] = (r.llRes[c.res] || 0) + 1; }
+    if (c.k === "reunion") r.reuReg++;
+    if (c.k === "whatsapp") r.wa++;
+  });
+  (infDatos ? infDatos.reu : []).forEach(m => { const l = L(m.lead_id); if (!dentro(m.inicio) || new Date(m.inicio) > new Date() || /cancel|anul/i.test(m.estado || "") || !pasaFiltro(l ? l.proyecto_id : m.proyecto_id, proy)) return; if (com !== "todos" && m.responsable_id !== com) return; r.reuCal++; if (m.lead_id) r.tocados.add(m.lead_id); });
+  /* Propuestas enviadas: las alternativas («Variante: grupo») cuentan una vez, por la más barata */
+  const g = {};
+  presupuestos.forEach(p => { if (!["enviado", "aceptado", "rechazado"].includes(p.estado) || !p.fecha || !dentro(p.fecha + "T12:00:00")) return; const l = L(p.lead_id); if (!leadOk(l)) return; if (com !== "todos" && p.creado_por !== com && !delCom(l)) return;
+    const k = grupoVariante(p), v = +p.subtotal || 0; if (!k) { r.pzN++; r.pzImp += v; } else { const kk = p.lead_id + "|" + k; g[kk] = g[kk] == null ? v : Math.min(g[kk], v); } });
+  Object.values(g).forEach(v => { r.pzN++; r.pzImp += v; });
+  if (esDir()) ventas.forEach(v => { if (!v.fecha_cobro || !dentro(String(v.fecha_cobro).slice(0, 10) + "T12:00:00") || ventaAnulada(v) || !pasaFiltro(proyDeVenta(v), proy)) return;
+    if (com === "todos") { r.comCDV += ingresoCDV(v); r.comEq += comEquipo(v); } else { const n = nomPersona(com); r.comEq += repartoVenta(v).filter(p => normEmp(p.nombre) === normEmp(n) || normEmp(p.nombre).split(" ")[0] === normEmp(n).split(" ")[0]).reduce((s, p) => s + p.com, 0); } });
+  /* Conversión de los leads nuevos del periodo, según dónde están hoy */
+  const coh = leads.filter(l => leadOk(l) && delCom(l) && l.creado && dentro(l.creado)), idxE = (e) => ETAPAS.indexOf(e);
+  const pasoDe = (l) => l.etapa === GANADO ? 4 : presupuestos.some(p => p.lead_id === l.id && p.estado !== "borrador") || [idxE("Propuesta"), idxE("Negociación")].includes(idxE(l.etapa)) || l.etapa === PERDIDO ? 3 : idxE(l.etapa) >= idxE("Contactado") && idxE(l.etapa) <= idxE("Negociación") || r.tocados.has(l.id) ? 2 : 1;
+  r.conv = [1, 2, 3, 4].map(n => coh.filter(l => pasoDe(l) >= n).length);
+  r.tocadosN = r.tocados.size; r.correos = r.c1 + r.c2 + r.c3 + r.cEst + r.cSinN; r.llamadas = r.llN + r.llE; r.reuniones = r.reuCal + r.reuReg;
+  ["pzImp", "ganImp", "perImp", "comCDV", "comEq"].forEach(k => r[k] = r2(r[k]));
+  return r;
+}
+const FILAS_INF = [
+  ["Actividad"], ["tocadosN", "Leads tocados"], ["nuevos", "Leads nuevos"], ["c1", "1.er correo"], ["c2", "2.º correo"], ["c3", "3.er correo"], ["cEst", "Correos (estimado a partir de notas)", 1],
+  ["llN", "Llamadas a clientes nuevos"], ["llE", "Llamadas a clientes existentes"], ["llEst", "· de ellas, estimadas a partir de notas", 1], ["reuniones", "Reuniones / visitas"], ["wa", "WhatsApp enviados"],
+  ["Resultados"], ["pzN", "Propuestas enviadas"], ["pzImp", "Importe propuestas (sin IVA)", 0, 1], ["ganN", "Cierres ganados"], ["ganImp", "Importe ganado", 0, 1], ["perN", "Cierres perdidos"], ["perImp", "Importe perdido", 0, 1],
+  ["descNC", "Descartados: no contacto por correo"], ["descNCDef", "Descartados definitivos (correo + 3 llamadas)"], ["descOtros", "Otros descartes"], ["comCDV", "Comisión CDV by JCerezo", 0, 1, 1], ["comEq", "Comisiones del equipo", 0, 1, 1]];
+const varInf = (a, b) => { if (!b) return a ? `<small style="color:var(--ok)">nuevo</small>` : `<small style="color:var(--texto3)">—</small>`; const p = Math.round((a - b) / b * 100); return `<small style="color:${p > 0 ? "var(--ok)" : p < 0 ? "var(--mal)" : "var(--texto3)"}">${p > 0 ? "+" : ""}${p} %</small>`; };
+function vInforme() {
+  if (!esDir()) return `<p>Solo dirección.</p>`;
+  if (!infDatos) { cargarInforme(); return `<div class="cabecera"><div><h2>Informe de actividad comercial</h2><div class="sub">Cargando la actividad…</div></div></div>`; }
+  cargarInforme();
+  const rg = rangoInf(infPer, infDesp), rgA = rangoInf(infPer, infDesp + 1), r = calcInforme(rg, infProy, infCom), a = calcInforme(rgA, infProy, infCom);
+  const comerciales = perfiles.filter(p => p.activo);
+  const val = (f, x) => f[3] ? eur(x[f[0]]) : x[f[0]];
+  const tabla = FILAS_INF.filter(f => !(f[4] && infCom !== "todos" && f[0] === "comCDV")).map(f => f.length === 1 ? `<tr><th colspan="4" style="text-align:left;padding-top:14px">${f[0]}</th></tr>` :
+    `<tr${f[2] ? ' style="color:var(--texto3)"' : ""}><td>${esc(f[1])}</td><td class="num"><b>${val(f, r)}</b></td><td class="num">${val(f, a)}</td><td class="num">${varInf(r[f[0]], a[f[0]])}</td></tr>`).join("");
+  const conv = ["Leads nuevos", "Contactados", "Con propuesta", "Ganados"].map((t, i) => `<div class="cifra"><div class="etiq">${t}</div><div class="num">${r.conv[i]}</div><div class="det">${i ? (r.conv[i - 1] ? Math.round(r.conv[i] / r.conv[i - 1] * 100) + " % del paso anterior" : "—") : "del periodo"}</div></div>`).join("");
+  const porCom = comerciales.map(p => [p, calcInforme(rg, infProy, p.id)]).filter(([, x]) => x.tocadosN || x.nuevos || x.pzN || x.ganN || x.perN);
+  const res = Object.entries(r.llRes).map(([k, n]) => `${esc(k)}: ${n}`).join(" · ");
+  const mot = Object.entries(r.perMot).map(([k, n]) => `${esc(k)}: ${n}`).join(" · ");
+  return `<div class="cabecera"><div><h2>Informe de actividad comercial</h2><div class="sub">${nomRango(rg)} · comparado con ${nomRango(rgA)} · importes sin IVA</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-inf-xls>⬇ Excel</button><button class="btn" data-inf-pdf>⬇ PDF</button><button class="btn" data-inf-recargar>↻</button></div></div>
+  <div class="filtros" style="margin-bottom:8px">${PERIODOS_INF.map(([k, t]) => `<button class="chip" data-inf-per="${k}" aria-pressed="${infPer === k}">${t}</button>`).join("")}
+    <button class="chip" data-inf-desp="1">◀ Anterior</button>${infDesp ? `<button class="chip" data-inf-desp="-1">Siguiente ▶</button><button class="chip" data-inf-desp="0">Actual</button>` : ""}</div>
+  <div class="barra-herr"><div class="izq">${chipsProyecto("inf-proy", infProy)}</div></div>
+  <div class="filtros" style="margin:8px 0 14px"><button class="chip" data-inf-com="todos" aria-pressed="${infCom === "todos"}">Toda la empresa</button>${comerciales.map(p => `<button class="chip" data-inf-com="${p.id}" aria-pressed="${infCom === p.id}">${esc(p.nombre)}</button>`).join("")}</div>
+  <div class="cifras" style="margin-bottom:14px">${conv}</div>
+  <div class="tabla-env"><table><thead><tr><th>Indicador</th><th class="num">Este periodo</th><th class="num">Anterior</th><th class="num">Variación</th></tr></thead><tbody>${tabla}
+    <tr><td>Objetivo frente a lo conseguido</td><td colspan="3" style="color:var(--texto3)">Se activa con los objetivos del cuadro de mando (A5)</td></tr></tbody></table></div>
+  ${res ? `<p style="font-size:13px;color:var(--texto2)">📞 Resultado de las llamadas: ${res}</p>` : ""}${mot ? `<p style="font-size:13px;color:var(--texto2)">Motivos de pérdida: ${mot}</p>` : ""}
+  ${porCom.length && infCom === "todos" ? `<h3 style="margin-top:18px">Por comercial</h3><div class="tabla-env"><table><thead><tr><th>Comercial</th><th class="num">Tocados</th><th class="num">Nuevos</th><th class="num">Correos</th><th class="num">Llamadas</th><th class="num">Reuniones</th><th class="num">Propuestas</th><th class="num">Ganados</th><th class="num">Importe ganado</th></tr></thead><tbody>
+    ${porCom.map(([p, x]) => `<tr><td>${esc(p.nombre)}</td><td class="num">${x.tocadosN}</td><td class="num">${x.nuevos}</td><td class="num">${x.correos}</td><td class="num">${x.llamadas}</td><td class="num">${x.reuniones}</td><td class="num">${x.pzN} · ${eur(x.pzImp)}</td><td class="num">${x.ganN}</td><td class="num">${eur(x.ganImp)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+  ${r.ganados.length ? `<details style="margin-top:12px"><summary>Cierres ganados (${r.ganados.length})</summary><ul>${r.ganados.map(([l, imp, f]) => `<li><a href="#" data-abrir-lead="${l.id}">${esc(l.empresa)}</a> · ${fDMA(f)} · ${eur(imp)}</li>`).join("")}</ul></details>` : ""}
+  ${r.perdidos.length ? `<details style="margin-top:8px"><summary>Cierres perdidos (${r.perdidos.length})</summary><ul>${r.perdidos.map(([l, imp, m, f]) => `<li><a href="#" data-abrir-lead="${l.id}">${esc(l.empresa)}</a> · ${fDMA(f)} · ${eur(imp)} · ${esc(m)}</li>`).join("")}</ul></details>` : ""}
+  ${r.notasEst.length ? `<details style="margin-top:8px"><summary>Notas contadas como correo o llamada (estimado, ${r.notasEst.length})</summary><ul style="font-size:13px">${r.notasEst.map(([t, l, x]) => `<li><b>${t}</b> · <a href="#" data-abrir-lead="${l.id}">${esc(l.empresa)}</a> · ${fDMA(x.fecha)} · ${esc(String(x.texto).slice(0, 140))}</li>`).join("")}</ul></details>` : ""}
+  <p style="font-size:12px;color:var(--texto3);margin-top:14px">Los correos y llamadas con botón son exactos desde el 05/12/2026. Antes se estiman leyendo las notas (palabras como correo, mail, llamé, llamada). Ganados y perdidos se cuentan por la fecha del cambio de etapa; los leads que se crearon ya en esa etapa, sin cambio registrado, no salen.</p>`;
+}
+function filasInforme() {
+  const rg = rangoInf(infPer, infDesp), rgA = rangoInf(infPer, infDesp + 1), r = calcInforme(rg, infProy, infCom), a = calcInforme(rgA, infProy, infCom);
+  return {rg, rgA, r, a, filas: FILAS_INF.filter(f => f.length > 1).map(f => ({"Indicador": f[1], "Este periodo": r[f[0]], "Anterior": a[f[0]], "Variación %": a[f[0]] ? Math.round((r[f[0]] - a[f[0]]) / a[f[0]] * 100) : ""}))};
+}
+const nomFiltrosInf = () => (infProy === "todos" ? "Todos los proyectos" : infProy.startsWith("cuenta:") ? infProy.slice(7) : nomProy(infProy)) + " · " + (infCom === "todos" ? "Toda la empresa" : nomPersona(infCom));
+async function excelInforme() {
+  try { if (!window.XLSX) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = ok; sc.onerror = () => ko(new Error("no se pudo cargar Excel")); document.head.appendChild(sc); }); }
+  catch (e) { return aviso("No se pudo preparar el Excel: " + e.message, true); }
+  const {rg, r, filas} = filasInforme(), wb = XLSX.utils.book_new();
+  const hoja = (d, n, w) => { const ws = XLSX.utils.json_to_sheet(d.length ? d : [{"Sin datos": ""}]); if (w) ws["!cols"] = w.map(x => ({wch: x})); XLSX.utils.book_append_sheet(wb, ws, n); };
+  hoja([{"Indicador": "Periodo", "Este periodo": nomRango(rg)}, {"Indicador": "Filtros", "Este periodo": nomFiltrosInf()}].concat(filas), "Resumen", [46, 24, 14, 12]);
+  hoja(perfiles.filter(p => p.activo).map(p => { const x = calcInforme(rg, infProy, p.id); return {"Comercial": p.nombre, "Leads tocados": x.tocadosN, "Leads nuevos": x.nuevos, "1.er correo": x.c1, "2.º correo": x.c2, "3.er correo": x.c3, "Correos estimados": x.cEst, "Llamadas nuevos": x.llN, "Llamadas existentes": x.llE, "Reuniones": x.reuniones, "Propuestas": x.pzN, "Importe propuestas": x.pzImp, "Ganados": x.ganN, "Importe ganado": x.ganImp, "Perdidos": x.perN, "Comisiones": x.comEq}; }), "Por comercial");
+  hoja(r.ganados.map(([l, imp, f]) => ({"Cliente": l.empresa, "Proyecto": nomProy(l.proyecto_id), "Fecha": fDMA(f), "Importe": imp})), "Ganados");
+  hoja(r.perdidos.map(([l, imp, m, f]) => ({"Cliente": l.empresa, "Proyecto": nomProy(l.proyecto_id), "Fecha": fDMA(f), "Importe": imp, "Motivo": m})), "Perdidos");
+  hoja(r.notasEst.map(([t, l, x]) => ({"Contado como": t, "Cliente": l.empresa, "Fecha": fDMA(x.fecha), "Nota": x.texto})), "Notas estimadas", [14, 30, 12, 90]);
+  XLSX.writeFile(wb, "informe-comercial-" + fechaISO(rg[0]) + ".xlsx");
+}
+function pdfInforme() {
+  const {rg, rgA, r, filas} = filasInforme();
+  const w = window.open("", "_blank"); if (!w) return aviso("Permite las ventanas emergentes para descargar el PDF", true);
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe comercial ${nomRango(rg)}</title><style>body{font-family:Arial,sans-serif;font-size:12px;color:#1d1d1b;margin:24px}h1{font-size:18px;margin:0}p{color:#555}table{border-collapse:collapse;width:100%;margin-top:12px}td,th{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left}td.n,th.n{text-align:right}</style></head><body>
+    <h1>Informe de actividad comercial · CDV by JCerezo</h1><p>${nomRango(rg)} (anterior: ${nomRango(rgA)}) · ${esc(nomFiltrosInf())} · importes sin IVA</p>
+    <p>Conversión de los leads nuevos: ${r.conv.join(" → ")} (nuevos → contactados → con propuesta → ganados)</p>
+    <table><thead><tr><th>Indicador</th><th class="n">Este periodo</th><th class="n">Anterior</th><th class="n">Variación</th></tr></thead><tbody>${filas.map(f => `<tr><td>${esc(f["Indicador"])}</td><td class="n">${f["Este periodo"]}</td><td class="n">${f["Anterior"]}</td><td class="n">${f["Variación %"] === "" ? "—" : f["Variación %"] + " %"}</td></tr>`).join("")}</tbody></table>
+    <p style="font-size:10px">Correos y llamadas exactos desde el 05/12/2026; antes, estimados a partir de las notas.</p>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
+}
 function vEquipo() {
   const pend = perfiles.filter(p => !p.activo), act = perfiles.filter(p => p.activo);
   const fila = (p) => {
