@@ -2726,21 +2726,30 @@ async function sincronizarCliente(l, cambios) {
 /* ===== MODAL ===== */
 /* B1 · Correo n de la campaña: se prepara con la plantilla y se deja en «Borradores» de javier@induvec.com (no se envía).
    alHecho() registra el correo en el CRM y propone mover el lead a su etapa. */
-const rellenar = (t, l) => String(t || "").replace(/\{empresa\}/g, l.empresa || "").replace(/\{contacto\}/g, l.contacto || "").replace(/\{nombre\}/g, String(l.contacto || "").trim().split(/\s+/)[0] || "");
+const SEGMENTOS = ["Instalador", "Pescado", "Carne", "Congelado", "General"];
+/* Tipo de cliente para la plantilla del 1.er correo, deducido de la ficha (se puede cambiar en la ventana) */
+const segmentoDe = (l) => { const t = normEmp([l.tipo_cliente, l.empresa, (l.extra || {})["Catálogo descargado"]].join(" "));
+  return /instal|distrib|montaj|frio indus/.test(t) ? "Instalador" : /pesc|conserv|marisc|atun|pulp/.test(t) ? "Pescado" : /carn|matad|despiec|embutid|jamon|porcin|avicol|pollo/.test(t) ? "Carne" : /congel|helad|ultracon/.test(t) ? "Congelado" : "General"; };
+const rellenar = (t, l) => { const nom = String(l.contacto || "").trim().split(/\s+/)[0] || "";
+  return String(t || "").replace(/,\s*\{nombre\}/g, nom ? ", " + nom : "").replace(/\{nombre\}/g, nom).replace(/\{empresa\}/g, l.empresa || "su empresa").replace(/\{contacto\}/g, l.contacto || ""); };
 async function correoModal(l, n, alHecho) {
   let pl = [];
   if (esDir()) { const r = await sb.from("crm_plantillas").select("*"); pl = r.error ? [] : r.data || []; }
-  const t = pl.find(x => x.proyecto_id === l.proyecto_id && x.n === n) || pl.find(x => x.proyecto_id === "todos" && x.n === n) || {asunto: "", cuerpo: ""};
+  let seg = n === 1 ? segmentoDe(l) : "General";
+  const plantilla = (sg) => pl.find(x => x.proyecto_id === l.proyecto_id && x.n === n && (x.segmento || "General") === sg) || pl.find(x => x.proyecto_id === "todos" && x.n === n && (x.segmento || "General") === sg)
+    || pl.find(x => x.proyecto_id === "todos" && x.n === n && (x.segmento || "General") === "General") || {asunto: "", cuerpo: ""};
+  const t = plantilla(seg);
   const para = l.email || "";
   modal(`<h3>✉️ ${CORREOS_N[n - 1]} · ${esc(l.empresa)}</h3>
     <div class="rejilla-campos">
+      ${n === 1 ? `<div class="campo" style="grid-column:1/-1"><label for="cm-seg">Tipo de cliente (plantilla)</label><select id="cm-seg">${SEGMENTOS.map(sg => `<option ${sg === seg ? "selected" : ""}>${sg}</option>`).join("")}</select></div>` : ""}
       <div class="campo" style="grid-column:1/-1"><label for="cm-para">Para</label><input id="cm-para" type="email" value="${esc(para)}" placeholder="correo del cliente"></div>
       <div class="campo" style="grid-column:1/-1"><label for="cm-asunto">Asunto</label><input id="cm-asunto" value="${esc(rellenar(t.asunto, l))}"></div>
       <div class="campo" style="grid-column:1/-1"><label for="cm-texto">Texto</label><textarea id="cm-texto" rows="12">${esc(rellenar(t.cuerpo, l))}</textarea></div>
     </div>
     <p style="font-size:12px;color:var(--texto3)">Se guarda en la carpeta <b>Borradores de javier@induvec.com</b> con copia a comercial@induvec.com. <b>No se envía</b>: lo revisas y lo envías tú desde tu correo.
       En las plantillas puedes usar {nombre}, {contacto} y {empresa}.</p>
-    <div class="filtros" style="margin-top:6px">${esDir() ? `<button type="button" class="btn" id="cm-plantilla">💾 Guardar como plantilla de ${esc(nomProy(l.proyecto_id))}</button>` : ""}<button type="button" class="btn" id="cm-solo">✓ Ya lo envié: solo apuntar</button></div>`,
+    <div class="filtros" style="margin-top:6px">${esDir() ? `<button type="button" class="btn" id="cm-plantilla">💾 Guardar como plantilla${n === 1 ? " de este tipo de cliente" : ""}</button>` : ""}<button type="button" class="btn" id="cm-solo">✓ Ya lo envié: solo apuntar</button></div>`,
   async () => {
     const pa = $("#cm-para").value.trim(), as = $("#cm-asunto").value.trim(), tx = $("#cm-texto").value;
     if (!pa) return "Falta el correo del cliente.";
@@ -2751,11 +2760,12 @@ async function correoModal(l, n, alHecho) {
     aviso("Borrador guardado en " + data.carpeta + " de " + data.cuenta);
     setTimeout(() => alHecho(), 0);
   }, "📥 Dejar en borradores");
+  const sel = $("#cm-seg"); if (sel) sel.onchange = () => { seg = sel.value; const p2 = plantilla(seg); $("#cm-asunto").value = rellenar(p2.asunto, l); $("#cm-texto").value = rellenar(p2.cuerpo, l); };
   const g = $("#cm-plantilla"); if (g) g.onclick = async () => {
-    const fila = {proyecto_id: l.proyecto_id, n, asunto: $("#cm-asunto").value.trim(), cuerpo: $("#cm-texto").value, actualizado: new Date().toISOString()};
+    const fila = {proyecto_id: "todos", segmento: seg, n, asunto: $("#cm-asunto").value.trim(), cuerpo: $("#cm-texto").value, actualizado: new Date().toISOString()};
     if (!fila.asunto || !fila.cuerpo.trim()) return aviso("Escribe asunto y texto antes de guardar la plantilla", true);
     if (!confirm("Se guardará tal cual, sin sustituir el nombre de este cliente por {nombre}/{empresa}. ¿Guardar como plantilla del " + CORREOS_N[n - 1] + "?")) return;
-    const {error} = await sb.from("crm_plantillas").upsert(fila, {onConflict: "proyecto_id,n"});
+    const {error} = await sb.from("crm_plantillas").upsert(fila, {onConflict: "proyecto_id,segmento,n"});
     error ? fallo(error, "No se pudo guardar la plantilla") : aviso("Plantilla guardada");
   };
   $("#cm-solo").onclick = () => { cerrarCapa(); alHecho(); };
