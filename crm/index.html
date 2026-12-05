@@ -2736,7 +2736,7 @@ async function sincronizarCliente(l, cambios) {
    alHecho() registra el correo en el CRM y propone mover el lead a su etapa. */
 const SEGMENTOS = ["Instalador", "Pescado", "Carne", "Congelado", "General"];
 /* Tipo de cliente por proyecto (05/12/2026). Mismo campo crm_leads.tipo_cliente para todos los proyectos; cada uno con su lista. */
-const TIPOS_INDUVEC = ["Instalador de frío", "Distribuidor", "Constructora / ingeniería", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
+const TIPOS_INDUVEC = ["Instalador de frío", "Instalador / distribuidor", "Distribuidor", "Constructora / ingeniería", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
 const TIPOS_CLIENTE = {induvec: TIPOS_INDUVEC, "jose-bernad": TIPOS_INDUVEC, cayfi: TIPOS_INDUVEC};
 const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];
 /* Ajusta un texto libre (p. ej. lo que dice CEREZUS) a la lista del proyecto */
