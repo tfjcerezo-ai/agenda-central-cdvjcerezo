@@ -1088,7 +1088,7 @@ function cadencia(l, act) {
   else if (descCorreo) {
     if (llamNo >= 3) { msg = "3.ª llamada sin respuesta: ¿descartar definitivamente?"; accion = ["total", "Descartar definitivo"]; }
     else msg = `Llamadas en frío: ${llamNo}/3 sin contacto. Toca la ${llamNo + 1}.ª llamada.`;
-  } else if (!ETAPAS_VIVAS.includes(l.etapa)) msg = "";
+  } else if (!["Nuevo", "No contesta"].includes(l.etapa)) msg = "";   // la cadencia solo se propone en las primeras etapas
   else if (correos < 3) msg = correos ? `Toca el ${CORREOS_N[correos]} (${correos}/3 enviados).` : "Toca el 1.er correo.";
   else { msg = "3 correos sin respuesta: ¿descartar por «No contacto por correo» y pasar a llamadas en frío?"; accion = ["correo", "Descartar y pasar a llamadas"]; }
   return {correos, llamNo, contesto, descCorreo, descTotal, msg, accion};
