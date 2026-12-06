@@ -100,7 +100,7 @@
           if (!delCom(l)) return;
           if (e.etapa === GANADO) { const imp = r2(compras.filter(c => c.lead_id === l.id && c.estado !== "anulado" && c.estado !== "presupuesto").reduce((s, c) => s + (+c.importe || 0), 0)) || +l.valor || 0; r.ganN++; r.ganImp += imp; r.ganados.push([l, imp, a.fecha]); }
           if (e.etapa === PERDIDO) { const imp = +l.valor || 0, m = e.motivo || "Sin motivo"; r.perN++; r.perImp += imp; r.perMot[m] = (r.perMot[m] || 0) + 1; r.perdidos.push([l, imp, m, a.fecha]); }
-          if (e.etapa === NO_INTERESA) { if (e.motivo === MOT_NC_CORREO) r.descNC++; else if (e.motivo === MOT_NC_TOTAL) r.descNCDef++; else r.descOtros++; }
+          if (e.etapa === NO_INTERESA) { if (/^duplicad/i.test(String(e.motivo || "").trim())) return; if (e.motivo === MOT_NC_CORREO) r.descNC++; else if (e.motivo === MOT_NC_TOTAL) r.descNCDef++; else r.descOtros++; }
           return;
         }
         if (com !== "todos" && a.autor_id !== com) return;
