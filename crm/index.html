@@ -465,7 +465,7 @@ function selectorProductos(prefijo, proyId, marcados) {
   if (!ps.length) return "";
   return `<div class="campo" style="grid-column:1/-1"><label>Productos que le interesan o consume</label><div class="filtros" id="${prefijo}-prods">${ps.map(pr => `<label class="chip" style="cursor:pointer;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" value="${esc(pr.nombre)}" ${(marcados || []).includes(pr.nombre) ? "checked" : ""} style="width:auto;margin:0"> ${esc(pr.nombre)}</label>`).join("")}</div></div>`;
 }
-const ESTADO_COMPRA = {presupuesto: ["Presupuesto", "p-neutro"], pedido: ["Pedido", "p-aviso"], servido: ["Servido", "p-aviso"], cobrado: ["Cobrado", "p-ok"], anulado: ["Anulado", "p-mal"]};
+const ESTADO_COMPRA = {presupuesto: ["Presupuesto", "p-neutro"], pedido: ["Pedido", "p-aviso"], servido: ["Servido", "p-aviso"], cobrado: ["Cobrado", "p-ok"], anulado: ["Anulado", "p-mal"], comision_pend: ["Comisión pendiente", "p-aviso"]};
 const tieneFicha = (proyId) => !!(proyectos.find(p => p.id === proyId) || {}).ficha_compra;
 const comisionCompra = (c, proyId) => { if (c.presupuesto_id) { const pz = presupuestos.find(x => x.id === c.presupuesto_id); if (pz && veNeta(proyId)) { const t = totalesPresu(pz.lineas || [], proyId); if (t.conNeta) return t.comision; } } const pr = productos.find(x => x.proyecto_id === proyId && x.nombre === c.producto); if (pr) return r2((+c.importe || 0) * ((+pr.com_closer || 0) + (+pr.com_setter || 0) + (+pr.com_cdv || 0)) / 100); const py = proyectos.find(x => x.id === proyId); const pct = py ? (+py.com_cdv || 0) + (+py.com_closer || 0) + (+py.com_setter || 0) : 0; return pct ? r2((+c.importe || 0) * pct / 100) : null; };
 /* Cuotas mensuales (DeCA mensual): cada mes, el día de cobro, se devenga una cuota más */
@@ -507,8 +507,9 @@ function comprasDe(leadsLista) {
     compras.filter(c => c.lead_id === l.id).forEach(c => out.push({...c, _lead: l}));
     ventasDeLead(l).filter(v => !v.crm_compra_id).forEach(v => { // las que vienen de una compra del CRM ya están en la ficha
       const prod = (prodDeVenta(v) || {}).nombre || nomProy(proyDeVenta(v));
-      const est = v.estado === "comision_cobrada" || v.estado === "cobrado" ? "cobrado" : "pedido";
-      if (v.tipo_cobro === "mensual") fechasCuotas(v).forEach((f, i) => out.push({id: "v" + v.id + "-" + i, lead_id: l.id, fecha: f, producto: prod, descripcion: "Cuota mensual " + (i + 1), cantidad: 1, unidad: "mes", importe: v._cuota, estado: "cobrado", _venta: true, _lead: l}));
+      // Ventas de comisiones (Elocrea…): «Cobrado» solo cuando la comisión ya está cobrada por CDV by JCerezo
+      const est = v.estado === "comision_cobrada" ? "cobrado" : "comision_pend";
+      if (v.tipo_cobro === "mensual") fechasCuotas(v).forEach((f, i) => out.push({id: "v" + v.id + "-" + i, lead_id: l.id, fecha: f, producto: prod, descripcion: "Cuota mensual " + (i + 1), cantidad: 1, unidad: "mes", importe: v._cuota, estado: est, _venta: true, _lead: l}));
       else out.push({id: "v" + v.id, lead_id: l.id, fecha: String(v.fecha_cobro || "").slice(0, 10), producto: prod, descripcion: "Venta registrada en la agenda", importe: v.importe, estado: est, _venta: true, _lead: l});
     });
   });
@@ -560,7 +561,7 @@ function editarCompra(l, id) {
   modal(`<h3>${c ? "Editar compra" : "Nueva compra"} · ${esc(l.empresa)}</h3>
     <div class="rejilla-campos">
       <div class="campo"><label for="c-fecha">Fecha *</label><input id="c-fecha" type="date" required value="${c ? c.fecha : fechaISO(new Date())}"></div>
-      <div class="campo"><label for="c-estado">Estado</label><select id="c-estado">${Object.entries(ESTADO_COMPRA).map(([k, v]) => `<option value="${k}" ${(c ? c.estado : "pedido") === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
+      <div class="campo"><label for="c-estado">Estado</label><select id="c-estado">${Object.entries(ESTADO_COMPRA).filter(([k]) => k !== "comision_pend").map(([k, v]) => `<option value="${k}" ${(c ? c.estado : "pedido") === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
       <div class="campo" style="grid-column:1/-1"><label for="c-prod">Producto</label>${ps.length ? `<select id="c-prod">${ps.map(p => `<option ${c && c.producto === p.nombre ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select>` : `<input id="c-prod" value="${esc(c ? c.producto || "" : "")}" placeholder="Qué ha comprado">`}</div>
       <div class="campo" style="grid-column:1/-1"><label for="c-desc">Detalle</label><input id="c-desc" value="${esc(c ? c.descripcion || "" : "")}" placeholder="Referencia, modelo, medidas…"></div>
       <div class="campo"><label for="c-cant">Cantidad</label><input id="c-cant" type="number" step="0.01" min="0" value="${c && c.cantidad != null ? c.cantidad : ""}"></div>
