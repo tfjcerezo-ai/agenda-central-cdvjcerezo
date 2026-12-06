@@ -3281,7 +3281,8 @@ function editarVenta(id) {
   if (mensual) { const n = cuotasDevengadas(v); $("#ve-info").textContent = n ? `Cuotas vencidas hasta hoy: ${n}.` : "Todavía no ha vencido ninguna cuota: por eso la comisión sale a 0 en la lista hasta la fecha de la primera cuota."; }
 }
 function vVentas() {
-  const vs = ventas.filter(v => pasaFiltro(proyDeVenta(v), filtroVentas)).sort((a, b) => String(b.fecha_cobro || "").localeCompare(String(a.fecha_cobro || "")) || String(a.cliente).localeCompare(String(b.cliente), "es"));
+  const todasV = ventas.filter(v => pasaFiltro(proyDeVenta(v), filtroVentas)), anuladasV = todasV.filter(ventaAnulada);
+  const vs = todasV.filter(v => !ventaAnulada(v)).sort((a, b) => String(b.fecha_cobro || "").localeCompare(String(a.fecha_cobro || "")) || String(a.cliente).localeCompare(String(b.cliente), "es"));
   const sumF = (arr, f) => arr.reduce((s, v) => s + f(v), 0);
   const cdv = sumF(vs, ingresoCDV), empresa = sumF(vs, v => +v.com_cdv || 0), javi = sumF(vs, comJavier), eq = sumF(vs, comEquipo);
   const porProd = {}; vs.forEach(v => { const id = proyDeVenta(v) || "?"; (porProd[id] = porProd[id] || []).push(v); });
@@ -3307,6 +3308,7 @@ function vVentas() {
     return `<tr class="clic" data-venta="${v.id}" title="Pulsa para editar" style="cursor:pointer"><td>${esc(v.cliente)}${v.notas ? `<small style="display:block;color:var(--texto3);max-width:260px;white-space:normal">${esc(v.notas)}</small>` : ""}</td><td><span class="area dir">${id ? etiquetaProy(id) : esc(v.proyecto || "—")}${prodDeVenta(v) ? " · " + esc(prodDeVenta(v).nombre) : ""}</span>${v.tipo_cobro === "mensual" ? ` <small style="color:var(--texto3)">mensual</small>` : ""}</td><td class="num">${v._cuota != null ? `${eur(v._cuota)}/mes<small style="display:block;color:var(--texto3)">${v._cuotas} ${v._cuotas === 1 ? "cuota" : "cuotas"} · ${eur(v.importe)}</small>` : eur(v.importe)}</td><td>${closerTxt}</td><td>${esc(v.setter || "—")}</td>
       <td class="num"><b style="font-weight:600">${eur(ingresoCDV(v))}</b>${jv ? `<small style="display:block;color:var(--texto3)">${eur(v.com_cdv)} empresa + ${eur(jv)} Javier</small>` : ""}</td><td class="num">${comCloser}</td><td class="num">${celdaCom(v.com_setter, v.setter)}</td><td><span class="pildora ${e[1]}">${e[0]}</span></td></tr>`; }).join("") || `<tr><td colspan="9">No hay ventas con este filtro.</td></tr>`}
   </tbody></table></div>
+  ${anuladasV.length ? `<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--texto3);font-size:13px">Ver anuladas (${anuladasV.length}): no cuentan como venta ni suman en los totales</summary><ul class="lista" style="margin-top:8px">${anuladasV.map(v => `<li class="clic" data-venta="${v.id}" style="cursor:pointer">${esc(v.cliente)} <span class="pildora p-neutro">Anulada</span>${v.notas ? `<small style="display:block;color:var(--texto3)">${esc(v.notas)}</small>` : ""}</li>`).join("")}</ul></details>` : ""}
   <p style="font-size:12px;color:var(--texto3);margin-top:10px">Pulsa una venta para corregirla (closer, setter, comisiones, cuotas, estado). Para registrar ventas nuevas sigue usando Agenda Central: aquí se ven al instante. Cuando Javier es closer o setter, su comisión se suma a CDV by JCerezo y no cuenta como pago al equipo.</p>`;
 }
 function vVentasSocio(vs, sumF, total, porProd) {
