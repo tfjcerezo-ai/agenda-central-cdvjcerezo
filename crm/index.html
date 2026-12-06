@@ -801,6 +801,7 @@ function enlazar(r) {
   const nf = $("#nueva-factura", r); if (nf) nf.onclick = () => editarFactura(null);
   r.querySelectorAll("[data-fventa]").forEach(b => b.onclick = () => { filtroVentas = b.dataset.fventa; render(); });
   r.querySelectorAll("[data-venta]").forEach(tr => tr.onclick = () => editarVenta(tr.dataset.venta));
+  r.querySelectorAll("[data-verfac]").forEach(b => b.onclick = (e) => { e.stopPropagation(); verPdfFactura(facturas.find(f => +f.id === +b.dataset.verfac)); });
   r.querySelectorAll("[data-mmet]").forEach(b => b.onclick = () => { metricaMes = b.dataset.mmet; render(); });
   r.querySelectorAll("[data-manio]").forEach(b => b.onclick = () => { anioMes += +b.dataset.manio; render(); });
   r.querySelectorAll("[data-vpipe]").forEach(b => b.onclick = () => { vistaPipe = b.dataset.vpipe; try { localStorage.setItem("crm_vista_pipe", vistaPipe); } catch (e) {} render(); });
@@ -3164,7 +3165,21 @@ function exportarContactos() {
 const ESTADO_VENTA = {pendiente: ["Factura pendiente", "p-mal"], cobrado: ["Factura cobrada", "p-aviso"], comision_cobrada: ["Comisión cobrada", "p-ok"]};
 const ESTADO_FACTURA = {emitida: ["Emitida · pendiente de cobro", "p-aviso"], cobrada: ["Cobrada", "p-ok"], anulada: ["Anulada", "p-neutro"]};
 const TIPO_FACTURA = {a_cuenta: "A cuenta", liquidacion: "Liquidación", rectificativa: "Rectificativa", otra: "Otra"};
-const rectificadaPor = (f) => facturas.find(x => x.tipo === "rectificativa" && x.id !== f.id && x.numero.startsWith(f.numero) && x.estado !== "anulada");
+const rectificadaPor = (f) => facturas.find(x => x.tipo === "rectificativa" && x.id !== f.id && x.estado !== "anulada" && (x.rectifica_id != null ? +x.rectifica_id === +f.id : x.numero.startsWith(f.numero)));
+/* PDF de cada factura: almacén privado «facturas» de Supabase (solo dirección); se abre con un enlace temporal */
+async function verPdfFactura(f) {
+  if (!f || !f.pdf) return aviso("Esta factura no tiene el PDF subido");
+  const {data, error} = await sb.storage.from("facturas").createSignedUrl(f.pdf, 300);
+  if (error) return fallo(error, "No se pudo abrir el PDF");
+  window.open(data.signedUrl, "_blank", "noopener");
+}
+// Facturas vigentes que incluyen una venta (sin a cuenta, rectificativas ni anuladas)
+const facturasDeVenta = (v) => facturas.filter(f => (f.venta_ids || []).map(String).includes(String(v.id)) && f.tipo !== "rectificativa" && f.tipo !== "a_cuenta" && f.estado !== "anulada" && !rectificadaPor(f));
+function celdaFactura(v) {
+  const fs = facturasDeVenta(v);
+  if (!fs.length) return !ingresoCDV(v) && !comEquipo(v) ? `<span style="color:var(--texto3)" title="Sin comisión que facturar">—</span>` : `<span class="pildora p-mal">SIN FACTURA</span>`;
+  return fs.map(f => f.pdf ? `<button class="btn" style="padding:3px 10px;font-size:12px;margin:2px 0" data-verfac="${f.id}">Ver ${esc(f.numero)}</button>` : `<small style="display:block;white-space:nowrap">${esc(f.numero)} · <span style="color:var(--mal)">sin PDF</span></small>`).join("<br>");
+}
 function pildoraFactura(f) {
   const r = rectificadaPor(f);
   if (r) return `<span class="pildora p-neutro">Anulada por ${esc(r.numero)}</span>`;
@@ -3207,8 +3222,8 @@ function bloqueFacturas(vsTodas) {
 ${tablaFacturas(fsTodas)}</div>`;
 }
 function tablaFacturas(fs) {
-  return `<div class="tabla-env" style="margin-top:12px"><table><thead><tr><th>Nº factura</th><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="num">Base</th><th class="num">IRPF</th><th class="num">IVA</th><th class="num">Total</th><th>Estado</th></tr></thead><tbody>
-    ${fs.length ? fs.map(f => { return `<tr class="clic" data-factura="${f.id}"><td><b style="font-weight:600">${esc(f.numero)}</b></td><td>${fF(f.fecha)}</td><td>${esc(f.concepto || "")}<small style="display:block;color:var(--texto3)">${esc(f.cliente || "")}</small></td><td>${TIPO_FACTURA[f.tipo] || esc(f.tipo)}</td><td class="num">${eur(f.base)}</td><td class="num">${eur(-f.irpf)}</td><td class="num">${eur(f.iva)}</td><td class="num"><b>${eur(f.total)}</b></td><td>${pildoraFactura(f)}</td></tr>`; }).join("") : `<tr><td colspan="9">Todavía no hay facturas registradas.</td></tr>`}
+  return `<div class="tabla-env" style="margin-top:12px"><table><thead><tr><th>Nº factura</th><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="num">Base</th><th class="num">IRPF</th><th class="num">IVA</th><th class="num">Total</th><th>Estado</th><th>PDF</th></tr></thead><tbody>
+    ${fs.length ? fs.map(f => { return `<tr class="clic" data-factura="${f.id}"><td><b style="font-weight:600">${esc(f.numero)}</b></td><td>${fF(f.fecha)}</td><td>${esc(f.concepto || "")}<small style="display:block;color:var(--texto3)">${esc(f.cliente || "")}</small></td><td>${TIPO_FACTURA[f.tipo] || esc(f.tipo)}</td><td class="num">${eur(f.base)}</td><td class="num">${eur(-f.irpf)}</td><td class="num">${eur(f.iva)}</td><td class="num"><b>${eur(f.total)}</b></td><td>${pildoraFactura(f)}</td><td>${f.pdf ? `<button class="btn" style="padding:3px 10px;font-size:12px" data-verfac="${f.id}">Ver PDF</button>` : `<span class="pildora p-mal">SIN PDF</span>`}</td></tr>`; }).join("") : `<tr><td colspan="10">Todavía no hay facturas registradas.</td></tr>`}
     </tbody></table></div>`;
 }
 /* Ventas por mes: cada venta en el mes en que se cobra; las mensuales, una cuota en cada mes */
@@ -3301,12 +3316,12 @@ function vVentas() {
   ${bloqueFacturas(vs)}
   <div class="bloque" style="margin-bottom:16px"><div class="bloque-cab"><h3>Por producto</h3></div>
     ${Object.entries(porProd).map(([id, arr]) => `<div class="fila-barra"><span>${id === "?" ? "Sin producto" : etiquetaProy(id)}</span><div class="barra"><span style="width:${sumF(arr, v => +v.importe || 0) / Math.max(1, total) * 100}%"></span></div><span class="n">${arr.length} ${arr.length === 1 ? "venta" : "ventas"} · ${eur(sumF(arr, v => +v.importe || 0))}</span></div>`).join("") || `<p class="vacia">Sin ventas.</p>`}</div>
-  <div class="tabla-env"><table><thead><tr><th>Cliente</th><th>Producto</th><th class="num">Importe</th><th>Closer</th><th>Setter</th><th class="num">Com. CDV by JCerezo</th><th class="num">Com. closer</th><th class="num">Com. setter</th><th>Estado</th></tr></thead><tbody>
+  <div class="tabla-env"><table><thead><tr><th>Cliente</th><th>Producto</th><th class="num">Importe</th><th>Closer</th><th>Setter</th><th class="num">Com. CDV by JCerezo</th><th class="num">Com. closer</th><th class="num">Com. setter</th><th>Estado</th><th>Factura</th></tr></thead><tbody>
   ${vs.map(v => { const id = proyDeVenta(v), e = ESTADO_VENTA[v.estado] || [v.estado, "p-neutro"], jv = comJavier(v);
     const closerTxt = v.closer2 ? `${esc(v.closer)} + ${esc(v.closer2)}` : esc(v.closer || "—");
     const comCloser = v.closer2 ? `${eur(v.com_closer)} + ${eur(v.com_closer2)}` : celdaCom(v.com_closer, v.closer);
     return `<tr class="clic" data-venta="${v.id}" title="Pulsa para editar" style="cursor:pointer"><td>${esc(v.cliente)}${v.notas ? `<small style="display:block;color:var(--texto3);max-width:260px;white-space:normal">${esc(v.notas)}</small>` : ""}</td><td><span class="area dir">${id ? etiquetaProy(id) : esc(v.proyecto || "—")}${prodDeVenta(v) ? " · " + esc(prodDeVenta(v).nombre) : ""}</span>${v.tipo_cobro === "mensual" ? ` <small style="color:var(--texto3)">mensual</small>` : ""}</td><td class="num">${v._cuota != null ? `${eur(v._cuota)}/mes<small style="display:block;color:var(--texto3)">${v._cuotas} ${v._cuotas === 1 ? "cuota" : "cuotas"} · ${eur(v.importe)}</small>` : eur(v.importe)}</td><td>${closerTxt}</td><td>${esc(v.setter || "—")}</td>
-      <td class="num"><b style="font-weight:600">${eur(ingresoCDV(v))}</b>${jv ? `<small style="display:block;color:var(--texto3)">${eur(v.com_cdv)} empresa + ${eur(jv)} Javier</small>` : ""}</td><td class="num">${comCloser}</td><td class="num">${celdaCom(v.com_setter, v.setter)}</td><td><span class="pildora ${e[1]}">${e[0]}</span></td></tr>`; }).join("") || `<tr><td colspan="9">No hay ventas con este filtro.</td></tr>`}
+      <td class="num"><b style="font-weight:600">${eur(ingresoCDV(v))}</b>${jv ? `<small style="display:block;color:var(--texto3)">${eur(v.com_cdv)} empresa + ${eur(jv)} Javier</small>` : ""}</td><td class="num">${comCloser}</td><td class="num">${celdaCom(v.com_setter, v.setter)}</td><td><span class="pildora ${e[1]}">${e[0]}</span></td><td>${celdaFactura(v)}</td></tr>`; }).join("") || `<tr><td colspan="10">No hay ventas con este filtro.</td></tr>`}
   </tbody></table></div>
   ${anuladasV.length ? `<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--texto3);font-size:13px">Ver anuladas (${anuladasV.length}): no cuentan como venta ni suman en los totales</summary><ul class="lista" style="margin-top:8px">${anuladasV.map(v => `<li class="clic" data-venta="${v.id}" style="cursor:pointer">${esc(v.cliente)} <span class="pildora p-neutro">Anulada</span>${v.notas ? `<small style="display:block;color:var(--texto3)">${esc(v.notas)}</small>` : ""}</li>`).join("")}</ul></details>` : ""}
   <p style="font-size:12px;color:var(--texto3);margin-top:10px">Pulsa una venta para corregirla (closer, setter, comisiones, cuotas, estado). Para registrar ventas nuevas sigue usando Agenda Central: aquí se ven al instante. Cuando Javier es closer o setter, su comisión se suma a CDV by JCerezo y no cuenta como pago al equipo.</p>`;
@@ -3347,22 +3362,36 @@ function editarFactura(id) {
       <div class="campo"><label for="fa-estado">Estado</label><select id="fa-estado">${Object.entries(ESTADO_FACTURA).map(([k, v]) => `<option value="${k}" ${(f ? f.estado : "emitida") === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
       <div class="campo"><label for="fa-cobro">Fecha de cobro</label><input id="fa-cobro" type="date" value="${f && f.fecha_cobro ? f.fecha_cobro : ""}"></div>
       <div class="campo" style="grid-column:1/-1"><label for="fa-notas">Notas</label><textarea id="fa-notas">${esc(f ? f.notas || "" : "")}</textarea></div>
+      <div class="campo" style="grid-column:1/-1"><label for="fa-pdf">PDF de la factura${f && f.pdf ? " (ya subido: elige otro solo para sustituirlo)" : ""}</label><input id="fa-pdf" type="file" accept="application/pdf">${f && f.pdf ? `<button type="button" class="btn" id="fa-verpdf" style="margin-top:6px">Ver PDF actual</button>` : ""}</div>
+      <div class="campo" style="grid-column:1/-1"><label for="fa-rect">Si es rectificativa, factura que anula</label><select id="fa-rect"><option value="">—</option>${facturas.filter(x => !f || x.id !== f.id).map(x => `<option value="${x.id}" ${f && +f.rectifica_id === +x.id ? "selected" : ""}>${esc(x.numero)} · ${fF(x.fecha)} · ${eur(x.total)}</option>`).join("")}</select></div>
+      <div class="campo" style="grid-column:1/-1"><label for="fa-ventas">Ventas que incluye (para ver la factura desde Ventas; Ctrl o Cmd para elegir varias)</label><select id="fa-ventas" multiple size="6">${ventas.filter(v => !ventaAnulada(v)).map(v => `<option value="${v.id}" ${f && (f.venta_ids || []).map(String).includes(String(v.id)) ? "selected" : ""}>${esc(v.cliente)} · ${esc(v.proyecto || "")}</option>`).join("")}</select></div>
       <p class="nota-ejemplo" id="fa-total" style="grid-column:1/-1"></p>
     </div>`, async () => {
     const base = parseFloat($("#fa-base").value); if (isNaN(base)) return "Indica la base imponible (en negativo si es una rectificativa).";
     const fila = {numero: $("#fa-num").value.trim(), fecha: $("#fa-fecha").value, cliente: $("#fa-cliente").value.trim() || "ELOCREA S.L.", cuenta: $("#fa-cuenta").value,
       concepto: $("#fa-concepto").value.trim() || null, tipo: $("#fa-tipo").value, base: r2(base), irpf_pct: +$("#fa-irpf").value || 0, iva_pct: +$("#fa-iva").value || 0,
-      estado: $("#fa-estado").value, fecha_cobro: $("#fa-cobro").value || null, notas: $("#fa-notas").value.trim() || null};
+      estado: $("#fa-estado").value, fecha_cobro: $("#fa-cobro").value || null, notas: $("#fa-notas").value.trim() || null,
+      rectifica_id: $("#fa-rect").value ? +$("#fa-rect").value : null, venta_ids: [...$("#fa-ventas").selectedOptions].map(o => o.value)};
+    const pdf = $("#fa-pdf").files[0];
+    if (pdf && (pdf.type !== "application/pdf" || pdf.size > 10 * 1024 * 1024)) return "El archivo tiene que ser un PDF de 10 MB como mucho.";
     if (!fila.numero || !fila.fecha) return "Nº de factura y fecha son obligatorios.";
     const q = f ? sb.from("facturas").update(fila).eq("id", f.id) : sb.from("facturas").insert(fila);
     const {data, error} = await q.select().single();
     if (error) return "No se pudo guardar: " + error.message;
+    if (pdf) {
+      const ruta = data.id + ".pdf";
+      const up = await sb.storage.from("facturas").upload(ruta, pdf, {upsert: true, contentType: "application/pdf"});
+      if (up.error) { if (f) Object.assign(f, data); else facturas.push(data); return "La factura se guardó, pero el PDF no se pudo subir: " + up.error.message; }
+      const u = await sb.from("facturas").update({pdf: ruta}).eq("id", data.id).select().single();
+      if (!u.error) Object.assign(data, u.data);
+    }
     if (f) Object.assign(f, data); else facturas.push(data);
     facturas.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
     aviso(f ? "Factura actualizada" : "Factura registrada");
   }, f ? "Guardar" : "Registrar factura");
   const calc = () => { const b = +$("#fa-base").value || 0, ir = +$("#fa-irpf").value || 0, iv = +$("#fa-iva").value || 0; $("#fa-total").textContent = `Total a cobrar: ${eur(conIVA(b, ir, iv))} (base ${eur(b)} + IVA ${eur(b * iv / 100)} − IRPF ${eur(b * ir / 100)})`; };
   ["#fa-base", "#fa-irpf", "#fa-iva"].forEach(k => $(k).oninput = calc); calc();
+  const vp = $("#fa-verpdf"); if (vp) vp.onclick = () => verPdfFactura(f);
   if (f) {
     const acc = $(".modal-acciones");
     const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.style.color = "var(--mal)"; b.style.marginRight = "auto"; b.textContent = "Borrar";
