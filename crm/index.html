@@ -3177,7 +3177,7 @@ async function verPdfFactura(f) {
 const facturasDeVenta = (v) => facturas.filter(f => (f.venta_ids || []).map(String).includes(String(v.id)) && f.tipo !== "rectificativa" && f.tipo !== "a_cuenta" && f.estado !== "anulada" && !rectificadaPor(f));
 function celdaFactura(v) {
   const fs = facturasDeVenta(v);
-  if (!fs.length) return !ingresoCDV(v) && !comEquipo(v) ? `<span style="color:var(--texto3)" title="Sin comisión que facturar">—</span>` : `<span class="pildora p-mal">SIN FACTURA</span>`;
+  if (!fs.length) return (!ingresoCDV(v) && !comEquipo(v)) || !esLiquidable(cuentaDe(proyDeVenta(v))) ? `<span style="color:var(--texto3)" title="Se cobra directamente, sin factura de comisiones">—</span>` : `<span class="pildora p-mal">SIN FACTURA</span>`;
   return fs.map(f => f.pdf ? `<button class="btn" style="padding:3px 10px;font-size:12px;margin:2px 0" data-verfac="${f.id}">Ver ${esc(f.numero)}</button>` : `<small style="display:block;white-space:nowrap">${esc(f.numero)} · <span style="color:var(--mal)">sin PDF</span></small>`).join("<br>");
 }
 function pildoraFactura(f) {
@@ -3477,6 +3477,7 @@ function vGastos() {
   <div class="bloque" style="margin-bottom:16px"><div class="bloque-cab"><h3>Por proyecto · ${anioMes}</h3></div>
     <div class="tabla-env"><table><thead><tr><th>Proyecto</th><th class="num">Ingresos</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead><tbody>
     ${ids.map(id => { const o = porProy[id], r = o.ing - o.gas; return `<tr><td>${id === "?" ? "Sin proyecto" : nomDestino(id)}${id === "" ? `<small style="display:block;color:var(--texto3)">suscripciones, móvil, cuota, gestoría…</small>` : ""}</td><td class="num">${o.ing ? eur(o.ing) : "—"}</td><td class="num">${o.gas ? eur(o.gas) : "—"}</td><td class="num"><b style="font-weight:600;color:${r < 0 ? "var(--mal)" : "var(--bien)"}">${eur(r)}</b></td></tr>`; }).join("") || `<tr><td colspan="4">Sin movimientos en ${anioMes}.</td></tr>`}
+    ${ids.length ? (() => { const ti = ids.reduce((s, id) => s + porProy[id].ing, 0), tg = ids.reduce((s, id) => s + porProy[id].gas, 0); return `<tr style="border-top:2px solid var(--linea)"><td><b>Total CDV by JCerezo</b><small style="display:block;color:var(--texto3)">proyectos y estructura: coincide con el beneficio de arriba</small></td><td class="num"><b>${eur(ti)}</b></td><td class="num"><b>${eur(tg)}</b></td><td class="num"><b style="color:${ti - tg < 0 ? "var(--mal)" : "var(--bien)"}">${eur(ti - tg)}</b></td></tr>`; })() : ""}
     </tbody></table></div></div>
   <div class="bloque" style="margin-bottom:16px"><div class="bloque-cab"><h3>IVA y retenciones por trimestre · ${anioMes}</h3></div>
     <div class="tabla-env"><table><thead><tr><th></th>${["1T", "2T", "3T", "4T"].map(t => `<th class="num">${t}</th>`).join("")}</tr></thead><tbody>
