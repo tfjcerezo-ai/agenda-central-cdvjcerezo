@@ -207,6 +207,20 @@ window.CDV_DEMO_DATOS = function () {
     }
   });
 
-  return {tareas, eventos, notas, registros, crm_perfiles, crm_proyectos, crm_miembros, crm_productos, crm_catalogo, crm_catalogo_neta, crm_leads, crm_actividad, crm_presupuestos, crm_compras, ventas, crm_reuniones,
+  /* Finanzas personales y del hogar de cada persona (inventadas) */
+  const fin_personal = [], fin_familiar = [];
+  const MOV = {
+    [U.dir]: {p: [["Nómina", "ingreso", 3400, -8], ["Bonus por objetivos del trimestre", "ingreso", 900, -20], ["Alquiler", "gasto", 1050, -7], ["Seguro de salud", "gasto", 62, -6], ["Gasolina", "gasto", 85, -4], ["Formación en liderazgo comercial", "gasto", 240, -15], ["Gimnasio", "gasto", 45, -5]],
+              f: [["Nómina de la pareja", "ingreso", 2100, -8], ["Supermercado", "gasto", 520, -3], ["Luz y gas", "gasto", 118, -10], ["Colegio de los niños", "gasto", 340, -9], ["Vacaciones de Semana Santa (reserva)", "gasto", 600, -12]]},
+    [U.carlos]: {p: [["Nómina", "ingreso", 1900, -8], ["Comisiones del mes", "ingreso", 640, -8], ["Hipoteca", "gasto", 780, -7], ["Coche (cuota)", "gasto", 290, -6], ["Móvil", "gasto", 30, -5]], f: [["Supermercado", "gasto", 410, -3], ["Agua", "gasto", 35, -11]]},
+    [U.marta]: {p: [["Nómina", "ingreso", 1950, -8], ["Comisiones del mes", "ingreso", 480, -8], ["Alquiler", "gasto", 850, -7], ["Transporte", "gasto", 55, -6]], f: [["Supermercado", "gasto", 280, -4]]},
+    [U.pablo]: {p: [["Nómina", "ingreso", 1500, -8], ["Comisiones de setter", "ingreso", 210, -8], ["Habitación", "gasto", 450, -7], ["Curso de inglés", "gasto", 79, -12]], f: [["Aportación a casa", "gasto", 200, -6]]},
+  };
+  Object.entries(MOV).forEach(([uid, m]) => {
+    m.p.forEach(([concepto, tipo, importe, dia]) => fin_personal.push({id: nid++, concepto, tipo, importe, fecha: d(dia), usuario_id: uid}));
+    m.f.forEach(([concepto, tipo, importe, dia]) => fin_familiar.push({id: nid++, concepto, tipo, importe, fecha: d(dia), usuario_id: uid}));
+  });
+
+  return {tareas, eventos, notas, registros, fin_personal, fin_familiar, crm_perfiles, crm_proyectos, crm_miembros, crm_productos, crm_catalogo, crm_catalogo_neta, crm_leads, crm_actividad, crm_presupuestos, crm_compras, ventas, crm_reuniones,
     crm_objetivos, crm_plantillas, gastos, gastos_recurrentes: [], impuestos: [], facturas, crm_documentos: [], crm_pedidos_web: []};
 };

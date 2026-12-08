@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex">
 <script>/* DEMO de la Agenda: copia generada por scripts/build-demo-agenda.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "agenda"); } } catch (e) {}
-document.write('<script src="/demo/datos.js?v=2"><\/script><script src="/demo/demo.js?v=2"><\/script>');</script>
+document.write('<script src="/demo/datos.js?v=3"><\/script><script src="/demo/demo.js?v=2"><\/script>');</script>
 <script>if(location.protocol==="http:"&&location.hostname!=="localhost")location.replace("https://"+location.host+location.pathname+location.search+location.hash);</script>
 
 <meta charset="UTF-8">
@@ -1486,6 +1486,7 @@ function nav(id, btn) {
   if(btn) btn.classList.add('active');
   if(id==='tiempo') renderRegistros();
   if(id==='liga') renderLiga();
+  if(id==='finanzas') { try { navFin('personal', document.querySelector('#section-finanzas .vista-btn')); } catch(e) {} }
   if(id==='ajustes') { if(document.getElementById('comResumen')) renderComResumen(); if(AG_DIR) renderGestionUsuarios(); }
   if(id==='comisiones') renderMisComisiones();
 }
@@ -3847,7 +3848,7 @@ const AG_SUBE_NO_DIR = new Set(['tareas','eventos','notas','registros','fin_pers
 const AG_CLAVES_LS = ['cdv_t','cdv_e','cdv_n','cdv_r','cdv_l','cdv_proy','cdv_proy_orden','cdv_inc','cdv_fp','cdv_ff','cdv_v','cdv_eq','cdv_pend_nube','cdv_fusion_v1'];
 const CRM_A_AG = {'jose-bernad':'jbernad','liga25dj':'liga','eventos-varios':'eventos'};
 const AG_A_CRM = {jbernad:'jose-bernad',liga:'liga25dj',eventos:'eventos-varios'};
-DEFAULT_PERMISOS.comercial = ['hoy','tareas','proyectos','calendario','notas','tiempo'];
+DEFAULT_PERMISOS.comercial = ['hoy','tareas','proyectos','calendario','notas','tiempo','finanzas'];
 
 // Lectura: cada uno solo carga lo suyo (el director también, para no mezclar agendas)
 const _agSbGet = sbGet;
