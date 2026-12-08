@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo · Sistema de Dirección Comercial · CDV by JCerezo</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Montserrat:wght@400;500;600;700&display=swap">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:#0E0C09 radial-gradient(circle at 80% 20%,rgba(201,162,75,.22),rgba(14,12,9,0) 55%);color:#F3ECDD;font-family:Montserrat,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:32px 18px}
+  main{max-width:880px;width:100%}
+  .ceja{letter-spacing:6px;text-transform:uppercase;color:#C9A24B;font-weight:600;font-size:13px;margin:0 0 14px}
+  h1{font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(40px,7vw,72px);line-height:1;margin:0 0 18px;font-weight:600}
+  h1 span{color:#D9B35C}
+  p{color:#CFC6B4;font-size:17px;line-height:1.6;margin:0 0 14px;max-width:680px}
+  .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:30px 0 22px}
+  button.rol{all:unset;cursor:pointer;display:block;background:#17140F;border:1px solid #3A3224;border-radius:14px;padding:22px;transition:.2s}
+  button.rol:hover,button.rol:focus-visible{border-color:#C9A24B;transform:translateY(-2px);box-shadow:0 12px 30px rgba(201,162,75,.18)}
+  button.rol b{display:block;font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;color:#E6C877;margin-bottom:6px}
+  button.rol small{display:block;color:#BDB29B;font-size:14px;line-height:1.5}
+  .nota{font-size:13px;color:#8F866F;border-top:1px solid #3A3224;padding-top:16px;margin-top:8px}
+  .logo{width:92px;height:auto;margin-bottom:22px;border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/crm/img/logo-cdv.png" alt="CDV by JCerezo">
+  <p class="ceja">Demo · Sistema de Dirección Comercial</p>
+  <h1>Prueba el CRM con una <span>empresa de ejemplo</span></h1>
+  <p>Una empresa ficticia con tres líneas de negocio, equipo comercial, embudo de ventas, propuestas, objetivos e informes. Puedes tocar todo: nada se guarda fuera de esta pestaña.</p>
+  <div class="roles">
+    <button class="rol" data-rol="director"><b>Directora comercial</b><small>Lo ve todo: equipo, ventas, comisiones, objetivos, cuadro de mando e informe semanal.</small></button>
+    <button class="rol" data-rol="closer"><b>Closer</b><small>Su cartera de oportunidades, reuniones y propuestas. No ve las cifras de la empresa.</small></button>
+    <button class="rol" data-rol="setter"><b>Setter</b><small>Captación: primeros contactos, cadencia de correos y llamadas, y paso a reunión.</small></button>
+  </div>
+  <p class="nota">Datos inventados: empresas, personas, teléfonos y correos no existen. Para verlo con tu caso real, escribe a javier@cdvbyjcerezo.com.</p>
+</main>
+<script>
+  document.querySelectorAll("[data-rol]").forEach(b => b.onclick = () => {
+    try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", b.dataset.rol); }
+    catch (e) { alert("Tu navegador no permite guardar datos de la sesión, y la demo los necesita."); return; }
+    location.href = "/crm/";
+  });
+</script>
+</body>
+</html>
