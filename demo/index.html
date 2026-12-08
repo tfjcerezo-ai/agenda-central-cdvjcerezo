@@ -28,21 +28,37 @@
 <main>
   <img class="logo" src="/crm/img/logo-cdv.png" alt="CDV by JCerezo">
   <p class="ceja">Demo · Sistema de Dirección Comercial</p>
-  <h1>Prueba el CRM con una <span>empresa de ejemplo</span></h1>
-  <p>Una empresa ficticia con tres líneas de negocio, equipo comercial, embudo de ventas, propuestas, objetivos e informes. Puedes tocar todo: nada se guarda fuera de esta pestaña.</p>
-  <div class="roles">
-    <button class="rol" data-rol="director"><b>Directora comercial</b><small>Lo ve todo: equipo, ventas, comisiones, objetivos, cuadro de mando e informe semanal.</small></button>
-    <button class="rol" data-rol="closer"><b>Closer</b><small>Su cartera de oportunidades, reuniones y propuestas. No ve las cifras de la empresa.</small></button>
-    <button class="rol" data-rol="setter"><b>Setter</b><small>Captación: primeros contactos, cadencia de correos y llamadas, y paso a reunión.</small></button>
+  <h1>Elige qué quieres <span>probar</span></h1>
+  <p>Una empresa ficticia con equipo comercial, clientes, propuestas, objetivos, agenda y horas. Puedes tocar todo: nada se guarda fuera de esta pestaña.</p>
+  <div class="roles" id="productos">
+    <button class="rol" data-modo="completo"><b>Sistema completo</b><small>CRM y Agenda conectados: el embudo de ventas, las reuniones y las tareas y horas de cada persona del equipo.</small></button>
+    <button class="rol" data-modo="crm"><b>CRM comercial</b><small>Embudo por etapas, cadencia de contacto, propuestas, ventas, objetivos, cuadro de mando e informe semanal.</small></button>
+    <button class="rol" data-modo="agenda"><b>Agenda</b><small>Tareas por prioridad, calendario, notas y control de tiempo con el valor de cada hora por proyecto.</small></button>
+  </div>
+  <div id="papeles" hidden>
+    <p class="ceja" style="margin-top:6px">Entra como</p>
+    <div class="roles">
+      <button class="rol" data-rol="director"><b>Directora comercial</b><small>Lo ve todo: equipo, ventas, comisiones, objetivos e informes.</small></button>
+      <button class="rol" data-rol="closer"><b>Closer</b><small>Su cartera de oportunidades, reuniones y propuestas.</small></button>
+      <button class="rol" data-rol="setter"><b>Setter</b><small>Captación: primeros contactos, correos, llamadas y paso a reunión.</small></button>
+    </div>
   </div>
   <p class="nota">Datos inventados: empresas, personas, teléfonos y correos no existen. Para verlo con tu caso real, escribe a javier@cdvbyjcerezo.com.</p>
 </main>
 <script>
-  document.querySelectorAll("[data-rol]").forEach(b => b.onclick = () => {
-    try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", b.dataset.rol); }
+  let modo = null;
+  const entrar = (rol) => {
+    try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", rol); sessionStorage.setItem("cdv_demo_modo", modo); }
     catch (e) { alert("Tu navegador no permite guardar datos de la sesión, y la demo los necesita."); return; }
-    location.href = "/crm/";
+    location.href = modo === "agenda" ? "/demo/agenda/" : "/crm/";
+  };
+  document.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => {
+    modo = b.dataset.modo;
+    document.querySelectorAll("[data-modo]").forEach(x => x.style.borderColor = x === b ? "#C9A24B" : "");
+    if (modo === "agenda") return entrar("director");
+    const p = document.getElementById("papeles"); p.hidden = false; p.scrollIntoView({behavior: "smooth", block: "nearest"});
   });
+  document.querySelectorAll("[data-rol]").forEach(b => b.onclick = () => modo && entrar(b.dataset.rol));
 </script>
 </body>
 </html>

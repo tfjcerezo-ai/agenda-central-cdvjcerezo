@@ -32,9 +32,9 @@
 
   /* ---------- 2. Usuarios ficticios y sesión ---------- */
   const USUARIOS = {
-    director: {id: "00000000-0000-4000-8000-000000000001", nombre: "Laura Martín", email: "laura.martin@empresademo.ejemplo", rol: "director"},
-    closer: {id: "00000000-0000-4000-8000-000000000002", nombre: "Carlos Ruiz", email: "carlos.ruiz@empresademo.ejemplo", rol: "closer"},
-    setter: {id: "00000000-0000-4000-8000-000000000004", nombre: "Pablo Díaz", email: "pablo.diaz@empresademo.ejemplo", rol: "setter"},
+    director: {id: "d0000001-0000-4000-8000-000000000001", nombre: "Laura Martín", email: "laura.martin@empresademo.ejemplo", rol: "director"},
+    closer: {id: "d0000002-0000-4000-8000-000000000002", nombre: "Carlos Ruiz", email: "carlos.ruiz@empresademo.ejemplo", rol: "closer"},
+    setter: {id: "d0000004-0000-4000-8000-000000000004", nombre: "Pablo Díaz", email: "pablo.diaz@empresademo.ejemplo", rol: "setter"},
   };
   const yo = USUARIOS[ROL] || USUARIOS.director;
   const usuarioAuth = {id: yo.id, aud: "authenticated", role: "authenticated", email: yo.email, app_metadata: {provider: "email"}, user_metadata: {nombre: yo.nombre}, created_at: "2026-01-08T09:00:00Z"};
@@ -250,7 +250,7 @@
 
   /* ---------- 6. Barra de la demo ---------- */
   function salir() {
-    ["cdv_demo", DB_KEY, LS_KEY].forEach(k => SS.removeItem(k));
+    ["cdv_demo", "cdv_demo_modo", DB_KEY, LS_KEY].forEach(k => SS.removeItem(k));
     location.href = "/demo/";
   }
   window.CDV_DEMO_SALIR = salir;
@@ -263,7 +263,6 @@
       @media (max-width:700px){#demo-barra>span{display:none}}
       #demo-barra select,#demo-barra button{font:600 12px Montserrat,Arial,sans-serif;border:1px solid #14110C;background:#F6F1E7;color:#14110C;border-radius:14px;padding:3px 10px;cursor:pointer}
       body{padding-top:38px !important}
-      .ir-agenda{display:none !important}
       #demo-aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;z-index:99991;max-width:min(560px,92vw);
         background:#14110C;color:#F3ECDD;border:1px solid #C9A24B;border-radius:10px;padding:12px 16px;font:500 14px/1.4 Montserrat,Arial,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.4);pointer-events:none}
       #demo-aviso.ver{opacity:1;transform:translateX(-50%)}`;
@@ -279,6 +278,10 @@
     sel.onchange = () => { SS.setItem("cdv_demo", sel.value); location.reload(); };
     d.querySelector("#demo-reset").onclick = () => { if (confirm("¿Volver a los datos de ejemplo del principio?")) { SS.removeItem(DB_KEY); location.reload(); } };
     d.querySelector("#demo-salir").onclick = salir;
+    // Qué producto se está enseñando: completo (CRM + Agenda), solo CRM o solo Agenda
+    const MODO = SS.getItem("cdv_demo_modo") || "crm", enCRM = location.pathname.startsWith("/crm");
+    if (enCRM) document.querySelectorAll(".ir-agenda").forEach(b => { if (MODO === "completo") b.onclick = () => { location.href = "/demo/agenda/"; }; else b.style.display = "none"; });
+    else document.querySelectorAll('button[title="Abrir el CRM"]').forEach(b => { if (MODO !== "completo") b.style.display = "none"; });
   }
   if (document.body) barra(); else document.addEventListener("DOMContentLoaded", barra);
 })();

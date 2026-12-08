@@ -8,7 +8,7 @@ window.CDV_DEMO_DATOS = function () {
   const lunes = (() => { const x = new Date(hoy); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); })();
   const mes1 = d(0).slice(0, 8) + "01";
 
-  const U = {dir: "00000000-0000-4000-8000-000000000001", carlos: "00000000-0000-4000-8000-000000000002", marta: "00000000-0000-4000-8000-000000000003", pablo: "00000000-0000-4000-8000-000000000004"};
+  const U = {dir: "d0000001-0000-4000-8000-000000000001", carlos: "d0000002-0000-4000-8000-000000000002", marta: "d0000003-0000-4000-8000-000000000003", pablo: "d0000004-0000-4000-8000-000000000004"};
   const NOM = {[U.dir]: "Laura Martín", [U.carlos]: "Carlos Ruiz", [U.marta]: "Marta Gómez", [U.pablo]: "Pablo Díaz"};
 
   const crm_perfiles = [
@@ -26,6 +26,8 @@ window.CDV_DEMO_DATOS = function () {
     {perfil_id: U.carlos, proyecto_id: "climatizacion", socio: false}, {perfil_id: U.carlos, proyecto_id: "formacion", socio: false},
     {perfil_id: U.marta, proyecto_id: "climatizacion", socio: false}, {perfil_id: U.marta, proyecto_id: "mantenimiento", socio: false},
     {perfil_id: U.pablo, proyecto_id: "climatizacion", socio: false}, {perfil_id: U.pablo, proyecto_id: "mantenimiento", socio: false},
+    // La directora también figura en los tres proyectos para que su Agenda los muestre
+    {perfil_id: U.dir, proyecto_id: "climatizacion", socio: false}, {perfil_id: U.dir, proyecto_id: "mantenimiento", socio: false}, {perfil_id: U.dir, proyecto_id: "formacion", socio: false},
   ];
   const crm_productos = [
     {id: "clima-equipos", proyecto_id: "climatizacion", nombre: "Equipos e instalación", com_cdv: 10, com_closer: 5, com_setter: 2, orden: 1},
@@ -159,6 +161,52 @@ window.CDV_DEMO_DATOS = function () {
   const facturas = [
     {id: 1, numero: "2026/D-1", fecha: d(-17), cliente: "Empresa Demo S.L.", cuenta: "Empresa Demo", concepto: "Comisiones de ventas cerradas", tipo: "liquidacion", base: 875, irpf_pct: 7, iva_pct: 21, estado: "cobrada", fecha_cobro: d(-5), notas: null, pdf: null, venta_ids: [901, 902], rectifica_id: null},
   ];
-  return {crm_perfiles, crm_proyectos, crm_miembros, crm_productos, crm_catalogo, crm_catalogo_neta, crm_leads, crm_actividad, crm_presupuestos, crm_compras, ventas, crm_reuniones,
+  /* ---------- Agenda: tareas, citas, notas y horas de cada persona del equipo ---------- */
+  const tareas = [], eventos = [], notas = [], registros = [];
+  let nid = 1;
+  const fechaNota = (n, h) => { const x = new Date(ts(n, h)); return x.toLocaleDateString("es-ES", {day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}); };
+  const TARIFA = {verde: 40, azul: 90, rojo: 150, cero: 0};
+  const AGENDA = {
+    [U.dir]: {
+      t: [["Revisar el embudo con Carlos y Marta", "urgente", "climatizacion", 0], ["Aprobar la propuesta del Colegio Montesol", "urgente", "climatizacion", 1], ["Preparar objetivos del mes que viene", "importante", "climatizacion", 3],
+          ["Llamar a Residencia Los Almendros: revisión trimestral", "importante", "mantenimiento", 5], ["Cerrar calendario del curso de Grupo Reformas Atlas", "importante", "formacion", 2], ["Plan de captación para el trimestre", "estrategico", "climatizacion", null],
+          ["Valorar un segundo setter", "estrategico", "climatizacion", null], ["Renovar el seguro del coche", "importante", "personal", 6], ["Enviar el informe semanal a dirección", "urgente", "climatizacion", -1, true]],
+      e: [[0, "09:00", "Reunión de equipo comercial", "climatizacion"], [1, "13:30", "Comida con cliente: Hotel Mirador del Puerto", "climatizacion"], [2, "18:00", "Gimnasio", "personal"], [3, "11:00", "Revisión de contratos de mantenimiento", "mantenimiento"], [4, "16:00", "Formación interna del equipo", "formacion"], [7, "09:00", "Reunión de equipo comercial", "climatizacion"]],
+      n: [["El Hotel Mirador pide un 5 % por volumen. Tenemos margen hasta el 7 %.", "climatizacion", -1], ["Idea: paquete «instalación + 1 año de mantenimiento» para cerrar más rápido.", "mantenimiento", -3], ["Los cursos de 20 h se llenan mejor en enero y septiembre.", "formacion", -6]],
+      r: [["climatizacion", "rojo", 2.5, "Cierre con Clínica Dental Sonrisa Norte", "Reuniones comerciales"], ["climatizacion", "azul", 3, "Revisión del embudo y objetivos", "Organización y planificación"], ["mantenimiento", "azul", 1.5, "Contrato Coworking La Fábrica", "Correos, propuestas y pedidos"],
+          ["formacion", "verde", 2, "Temario del curso para Grupo Reformas Atlas", "Correos, propuestas y pedidos"], ["climatizacion", "verde", 1.5, "Facturas y cobros del mes", "Administración y facturación"], ["climatizacion", "azul", 2, "Llamadas de captación", "Captación y prospección"], ["personal", "cero", 1, "Comida y descanso", "Personal"]],
+    },
+    [U.carlos]: {
+      t: [["Llamar al Hotel Mirador para cerrar el descuento", "urgente", "climatizacion", 0], ["Visita técnica a Oficinas Torre Levante", "urgente", "climatizacion", 2], ["Confirmar alumnos con Instaladora Térmica Valle", "importante", "formacion", 1], ["Enviar 3.er correo a Frigoríficos del Sur", "importante", "formacion", -1]],
+      e: [[1, "09:30", "Llamada de cierre: Hotel Mirador", "climatizacion"], [2, "10:00", "Visita técnica: Torre Levante", "climatizacion"], [4, "12:00", "Consejo escolar: Colegio Montesol", "climatizacion"]],
+      n: [["Torre Levante quiere ver dos marcas distintas en la propuesta.", "climatizacion", -2]],
+      r: [["climatizacion", "rojo", 2, "Negociación Hotel Mirador", "Reuniones comerciales"], ["climatizacion", "azul", 3, "Propuesta Colegio Montesol", "Correos, propuestas y pedidos"], ["formacion", "verde", 1, "Seguimiento de leads de formación", "Captación y prospección"]],
+    },
+    [U.marta]: {
+      t: [["Enviar contrato revisado a Galería El Faro", "urgente", "mantenimiento", 0], ["Seguimiento de la propuesta de La Brasa de Elena", "urgente", "climatizacion", -2]],
+      e: [[3, "16:30", "Videollamada: Hotel Brisa Marina", "mantenimiento"]],
+      n: [["Galería El Faro: decide el administrador, no la comunidad.", "mantenimiento", -1]],
+      r: [["mantenimiento", "azul", 2, "Negociación Galería El Faro", "Reuniones comerciales"], ["climatizacion", "verde", 2.5, "Correos de seguimiento", "Correos, propuestas y pedidos"]],
+    },
+    [U.pablo]: {
+      t: [["1.er correo a Supermercados Frescor", "urgente", "climatizacion", 0], ["Llamada en frío a Asador del Río (2/3)", "importante", "mantenimiento", 0], ["Enviar 2.º correo a Panadería Llorente", "importante", "climatizacion", 0], ["Llamar a Óptica Visión Clara: descargó el catálogo", "urgente", "climatizacion", 0]],
+      e: [[0, "10:00", "Bloque de llamadas en frío", "climatizacion"], [1, "10:00", "Bloque de llamadas en frío", "mantenimiento"]],
+      n: [["Mejor hora para llamar a hostelería: de 16 a 18 h.", "climatizacion", -4]],
+      r: [["climatizacion", "verde", 3, "Llamadas en frío", "Captación y prospección"], ["mantenimiento", "verde", 2, "Correos de la cadencia", "Correos, propuestas y pedidos"]],
+    },
+  };
+  Object.entries(AGENDA).forEach(([uid, a]) => {
+    const yoAg = "u" + uid.slice(0, 8);
+    a.t.forEach(([texto, prioridad, proyecto, dia, hecha]) => tareas.push({id: nid++, texto, prioridad, proyecto, fecha: dia == null ? null : d(dia), completada: !!hecha, asignado: yoAg, creador: yoAg, usuario_id: uid}));
+    a.e.forEach(([dia, hora, titulo, tipo]) => eventos.push({id: nid++, fecha: d(dia), hora, titulo, descripcion: "", tipo, visible: "todos", usuario_id: uid}));
+    a.n.forEach(([texto, proyecto, dia]) => notas.push({id: nid++, texto, proyecto, fecha: fechaNota(dia, "18:20"), usuario_id: uid}));
+    // Las horas se repiten en los últimos 20 días laborables para que las tablas de tiempo tengan cifras
+    for (let k = 0; k < 20; k++) {
+      const dia = -k; const dw = new Date(ts(dia)).getDay(); if (dw === 0 || dw === 6) continue;
+      a.r.forEach(([proyecto, nivel, horas, descripcion, categoria], j) => { if ((k + j) % 3 === 2) return; registros.push({id: nid++, proyecto, nivel, horas, valor: Math.round(horas * TARIFA[nivel]), descripcion, fecha: d(dia), tipo: "manual", categoria, usuario_id: uid}); });
+    }
+  });
+
+  return {tareas, eventos, notas, registros, crm_perfiles, crm_proyectos, crm_miembros, crm_productos, crm_catalogo, crm_catalogo_neta, crm_leads, crm_actividad, crm_presupuestos, crm_compras, ventas, crm_reuniones,
     crm_objetivos, crm_plantillas, gastos, gastos_recurrentes: [], impuestos: [], facturas, crm_documentos: [], crm_pedidos_web: []};
 };
