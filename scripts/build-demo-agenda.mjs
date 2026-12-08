@@ -32,7 +32,7 @@ s = s.slice(0, i) + `
 <meta name="robots" content="noindex">
 <script>/* DEMO de la Agenda: copia generada por scripts/build-demo-agenda.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "agenda"); } } catch (e) {}
-document.write('<script src="/demo/datos.js?v=3"><\\/script><script src="/demo/demo.js?v=2"><\\/script>');</script>` + s.slice(i);
+document.write('<script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=4"><\\/script>');</script>` + s.slice(i);
 cambia("sin manifiesto de la app", '<link rel="manifest" href="/manifest.json">', "");
 cambia("sin service worker", "navigator.serviceWorker.register('/sw.js')", "Promise.resolve()");
 cambia("título", "<title>Agenda Central · CDV by JCerezo</title>", "<title>Demo · Agenda · CDV by JCerezo</title>");
@@ -44,6 +44,10 @@ cambia("pestañas de la demo", "DEFAULT_PERMISOS.comercial = ['hoy','tareas','pr
   "DEFAULT_PERMISOS.comercial = ['hoy','tareas','proyectos','calendario','notas','tiempo','finanzas'];");
 
 cambia("finanzas: pintar lo personal al entrar", "  if(id==='ajustes') {", "  if(id==='finanzas') { try { navFin('personal', document.querySelector('#section-finanzas .vista-btn')); } catch(e) {} }\n  if(id==='ajustes') {");
+
+cambia("botón del CRM → CRM de la demo", "onclick=\"location.href='/crm/'\"", "onclick=\"location.href='/demo/crm/'\"");
+cambia("reuniones del CRM → CRM de la demo", "window.open('/crm/','_blank')", "location.href='/demo/crm/'");
+cambia("recuperar contraseña → demo", '<a href="/crm/"', '<a href="/demo/crm/"');
 
 // 3. Fuera los datos y nombres propios de Javier
 for (const c of ["T0", "E0", "PROY0", "PROY_NUEVOS", "INC0", "EQUIPO0", "PROYECTOS_COMERCIALES"]) constante(c, "[]");

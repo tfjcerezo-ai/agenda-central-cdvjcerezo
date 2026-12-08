@@ -50,7 +50,7 @@
   const entrar = (rol) => {
     try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", rol); sessionStorage.setItem("cdv_demo_modo", modo); }
     catch (e) { alert("Tu navegador no permite guardar datos de la sesión, y la demo los necesita."); return; }
-    location.href = modo === "agenda" ? "/demo/agenda/" : "/crm/";
+    location.href = modo === "agenda" ? "/demo/agenda/" : "/demo/crm/";
   };
   document.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => {
     modo = b.dataset.modo;

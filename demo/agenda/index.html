@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex">
 <script>/* DEMO de la Agenda: copia generada por scripts/build-demo-agenda.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "agenda"); } } catch (e) {}
-document.write('<script src="/demo/datos.js?v=3"><\/script><script src="/demo/demo.js?v=2"><\/script>');</script>
+document.write('<script src="/demo/datos.js?v=4"><\/script><script src="/demo/demo.js?v=4"><\/script>');</script>
 <script>if(location.protocol==="http:"&&location.hostname!=="localhost")location.replace("https://"+location.host+location.pathname+location.search+location.hash);</script>
 
 <meta charset="UTF-8">
@@ -241,7 +241,7 @@ body{background:var(--negro);color:var(--blanco);font-family:'Montserrat',sans-s
     <div class="form-group"><label class="form-label">Correo</label><input type="email" class="form-input" id="loginUser" placeholder="javier@cdvbyjcerezo.com" autocomplete="username"></div>
     <div class="form-group"><label class="form-label">Contraseña</label><input type="password" class="form-input" id="loginPass" placeholder="Tu contraseña" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
     <button class="btn-primary" onclick="doLogin()" id="btnLogin">Entrar</button>
-    <div style="text-align:center;margin-top:12px;font-size:11px;color:var(--gris);"><a href="/crm/" style="color:var(--dorado);">¿Has olvidado la contraseña?</a> · Es la misma cuenta que el CRM</div>
+    <div style="text-align:center;margin-top:12px;font-size:11px;color:var(--gris);"><a href="/demo/crm/" style="color:var(--dorado);">¿Has olvidado la contraseña?</a> · Es la misma cuenta que el CRM</div>
     <div style="text-align:center;margin-top:16px;font-size:10px;color:var(--negro-borde);">© 2026 CDV by JCerezo · Desarrollado por JCerezo</div>
   </div>
 </div>
@@ -268,7 +268,7 @@ body{background:var(--negro);color:var(--blanco);font-family:'Montserrat',sans-s
         <div id="userNombre" style="font-size:10px;color:var(--blanco-suave);font-weight:600;"></div>
         <div id="userRol" style="font-size:9px;color:var(--gris);"></div>
       </div>
-      <button onclick="location.href='/crm/'" title="Abrir el CRM" style="background:rgba(201,168,76,0.15);border:1px solid rgba(201,168,76,0.45);color:var(--dorado);border-radius:6px;padding:3px 9px;font-size:10px;font-weight:700;cursor:pointer;">📇 CRM →</button>
+      <button onclick="location.href='/demo/crm/'" title="Abrir el CRM" style="background:rgba(201,168,76,0.15);border:1px solid rgba(201,168,76,0.45);color:var(--dorado);border-radius:6px;padding:3px 9px;font-size:10px;font-weight:700;cursor:pointer;">📇 CRM →</button>
       <button onclick="cerrarSesion()" style="background:rgba(255,107,107,0.15);border:1px solid rgba(255,107,107,0.3);color:var(--rojo);border-radius:6px;padding:3px 7px;font-size:9px;cursor:pointer;">Salir</button>
     </div>
   </div>
@@ -3465,7 +3465,7 @@ Object.keys(ALIAS_AG).forEach(a=>{ PNOMBRES[a]=PNOMBRES[ALIAS_AG[a]]; }); Object
 // Citas: tarjeta con editar y borrar
 function eventoHTML(e,conFecha,soloLectura){
   const hora=conFecha?`${fmtFecha(e.fecha)}<br>${e.hora}`:e.hora;
-  if(e.crm) return `<div class="evento-item" onclick="window.open('/crm/','_blank')" style="border-left:3px solid #7FB3C9;cursor:pointer;" title="Reunión del CRM — se gestiona en el CRM">
+  if(e.crm) return `<div class="evento-item" onclick="location.href='/demo/crm/'" style="border-left:3px solid #7FB3C9;cursor:pointer;" title="Reunión del CRM — se gestiona en el CRM">
     <div class="evento-hora">${hora}</div>
     <div class="evento-info"><div class="evento-titulo">${e.titulo}<span class="ptag" style="margin-left:6px;background:rgba(127,179,201,0.15);color:#7FB3C9;">CRM</span></div><div class="evento-desc">${e.desc||''}</div></div>
   </div>`;

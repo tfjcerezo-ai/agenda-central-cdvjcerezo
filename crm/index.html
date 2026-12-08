@@ -1,8 +1,6 @@
 <!doctype html>
 <html lang="es">
 <head>
-<script>/* Modo demo: solo si se entra desde /demo/ (simula los datos en el navegador, no toca Supabase) */
-try { if (sessionStorage.getItem("cdv_demo")) document.write('<script src="/demo/datos.js?v=3"><\/script><script src="/demo/demo.js?v=2"><\/script>'); } catch (e) {}</script>
 <script>if(location.protocol==="http:"&&location.hostname!=="localhost")location.replace("https://"+location.host+location.pathname+location.search+location.hash);</script>
 
 <meta charset="utf-8">
@@ -2745,7 +2743,7 @@ const SEGMENTOS = ["Instalador", "Constructora", "Pescado", "Carne", "Congelado"
 const TIPOS_INDUVEC = ["Instalador de frío", "Instalador / distribuidor", "Distribuidor", "Constructora / ingeniería", "Cliente final · Pescado / conservera", "Cliente final · Cárnica", "Cliente final · Congelados / helados", "Cliente final · Otra alimentaria", "Cliente final · Logística / almacén frigorífico", "Cliente final · Otro sector"];
 const TIPOS_ELOCREA = ["Transporte", "Logística y almacenaje", "Construcción y áridos", "Distribución y comercio", "Otro sector"];
 const TIPOS_CLIENTE = {induvec: TIPOS_INDUVEC, "jose-bernad": TIPOS_INDUVEC, cayfi: TIPOS_INDUVEC, deca: TIPOS_ELOCREA, elogistic: TIPOS_ELOCREA, heru: TIPOS_ELOCREA};
-const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [...new Set(leads.filter(l => l.proyecto_id === proyId && l.tipo_cliente).map(l => l.tipo_cliente))].sort((a, b) => a.localeCompare(b, "es"));
+const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];
 /* Ajusta un texto libre (p. ej. lo que dice CEREZUS) a la lista del proyecto */
 function tipoDeTexto(txt, proyId) {
   const t = normEmp(txt), lista = tiposDe(proyId); if (!t) return null;
