@@ -6,7 +6,7 @@
 // - revisar: la llama pg_cron cada 15 min (cabecera x-cron-secret) → resumen de visitas en la ficha,
 //   aviso si no la abren en 48 h y aviso el día antes de caducar.
 // La demo nunca lee datos del CRM: esta función solo devuelve si el enlace vale y el nombre de la empresa.
-// Secretos: SMTP_PASS (ya existe), DEMO_CRON_SECRET, DEMO_NTFY_TOPIC (avisos al móvil con la app ntfy). Opcional: DEMO_AVISO_PARA.
+// Secretos: SMTP_PASS (ya existe), DEMO_CRON_SECRET, TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID (avisos al móvil). Opcional: DEMO_AVISO_PARA.
 import nodemailer from "npm:nodemailer@6.9.14";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -31,12 +31,13 @@ async function avisar(asunto, texto) {
     await t.sendMail({ from: `"CDV by JCerezo · Demos" <${usuario}>`, to: Deno.env.get("DEMO_AVISO_PARA") || "javier@cdvbyjcerezo.com", subject: asunto, text: texto + "\n\nAbrir el CRM: " + CRM });
     r.correo = true;
   } catch (e) { console.error("correo", e); r.error = String(e && e.message || e).slice(0, 200); }
-  const topic = Deno.env.get("DEMO_NTFY_TOPIC");
-  if (topic) try {
-    const x = await fetch("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ topic, title: asunto, message: texto, priority: 4, tags: ["eyes"], click: CRM }) });
-    r.movil = x.ok; if (!x.ok) r.ntfy = x.status + " " + (await x.text()).slice(0, 200);
-  } catch (e) { console.error("ntfy", e); r.ntfy = String(e).slice(0, 200); }
+  // Aviso al móvil por Telegram (bot propio de Javier). ntfy.sh se descartó: desde Supabase agota el cupo diario compartido.
+  const bot = Deno.env.get("TELEGRAM_BOT_TOKEN"), chat = Deno.env.get("TELEGRAM_CHAT_ID");
+  if (bot && chat) try {
+    const x = await fetch(`https://api.telegram.org/bot${bot}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text: `👀 ${asunto}\n\n${texto}\n\n${CRM}`, disable_web_page_preview: true }) });
+    r.movil = x.ok; if (!x.ok) r.telegram = x.status + " " + (await x.text()).slice(0, 200);
+  } catch (e) { console.error("telegram", e); r.telegram = String(e).slice(0, 200); }
   return r;
 }
 
