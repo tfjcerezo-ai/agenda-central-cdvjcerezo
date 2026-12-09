@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex">
 <script>/* DEMO del CRM: copia generada por scripts/build-demo-crm.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "crm"); } } catch (e) {}
-document.write('<script src="/demo/datos.js?v=4"><\/script><script src="/demo/demo.js?v=4"><\/script>');</script>
+document.write('<script src="/demo/acceso.js?v=2"><\/script><script src="/demo/datos.js?v=4"><\/script><script src="/demo/demo.js?v=4"><\/script>');</script>
 <script>if(location.protocol==="http:"&&location.hostname!=="localhost")location.replace("https://"+location.host+location.pathname+location.search+location.hash);</script>
 
 <meta charset="utf-8">
@@ -2480,6 +2480,7 @@ async function abrirLead(id) { ultActCargado = 0;
     ${bloqueCerezus(l)}
     ${bloquePersonas(l)}
     ${bloqueDocumentos(l)}
+    ${esDir() ? `<div id="demo-caja"></div>` : ""}
     <button class="btn" id="reunion-lead" style="align-self:flex-start">📅 Programar reunión</button>
     ${catalogoDe(l.proyecto_id).length && tieneFicha(l.proyecto_id) ? "" : bloquePresupuestos(l)}
     ${tieneFicha(l.proyecto_id) ? bloqueCompras(l) : ""}
@@ -2526,6 +2527,7 @@ async function abrirLead(id) { ultActCargado = 0;
   enlazarCerezus(capa, l);
   enlazarVerificacion(capa, l);
   enlazarDocumentos(capa, l);
+  if (window.cargarDemos) cargarDemos(capa, l);
   const nc = $("#nueva-compra"); if (nc) nc.onclick = () => editarCompra(l, null);
   const np = $("#nuevo-presupuesto"); if (np) np.onclick = () => editarPresupuesto(l, null);
   capa.querySelectorAll("[data-presupuesto]").forEach(b => b.onclick = () => editarPresupuesto(l, +b.dataset.presupuesto));

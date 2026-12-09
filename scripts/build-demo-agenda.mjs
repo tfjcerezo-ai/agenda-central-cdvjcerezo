@@ -32,7 +32,7 @@ s = s.slice(0, i) + `
 <meta name="robots" content="noindex">
 <script>/* DEMO de la Agenda: copia generada por scripts/build-demo-agenda.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "agenda"); } } catch (e) {}
-document.write('<script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=4"><\\/script>');</script>` + s.slice(i);
+document.write('<script src="/demo/acceso.js?v=2"><\\/script><script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=4"><\\/script>');</script>` + s.slice(i);
 cambia("sin manifiesto de la app", '<link rel="manifest" href="/manifest.json">', "");
 cambia("sin service worker", "navigator.serviceWorker.register('/sw.js')", "Promise.resolve()");
 cambia("título", "<title>Agenda Central · CDV by JCerezo</title>", "<title>Demo · Agenda · CDV by JCerezo</title>");

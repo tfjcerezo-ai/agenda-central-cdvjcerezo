@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Demo · Sistema de Dirección Comercial · CDV by JCerezo</title>
 <meta name="robots" content="noindex">
+<script src="/demo/acceso.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Montserrat:wght@400;500;600;700&display=swap">
 <style>
@@ -44,8 +45,10 @@
     </div>
   </div>
   <p class="nota">Datos inventados: empresas, personas, teléfonos y correos no existen. Para verlo con tu caso real, escribe a javier@cdvbyjcerezo.com.</p>
+  <p class="nota" style="border:0;padding-top:0">Este enlace es personal. Para atenderte mejor registramos cuándo abres la demo, cuánto tiempo la usas y qué pantallas visitas. No usamos cookies ni recogemos otros datos. Responsable: Javier Cerezo Martínez (CDV by JCerezo), javier@cdvbyjcerezo.com, a quien puedes pedir acceso o supresión de estos datos.</p>
 </main>
 <script>
+  addEventListener("cdv-demo-acceso", (ev) => { const e = ev.detail && ev.detail.empresa; if (e) { const c = document.querySelector(".ceja"); c.textContent = "Demo para " + e; } });
   let modo = null;
   const entrar = (rol) => {
     try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", rol); sessionStorage.setItem("cdv_demo_modo", modo); }

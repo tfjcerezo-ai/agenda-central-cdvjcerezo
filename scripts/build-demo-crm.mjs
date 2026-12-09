@@ -10,8 +10,11 @@ s = s.slice(0, i) + `
 <meta name="robots" content="noindex">
 <script>/* DEMO del CRM: copia generada por scripts/build-demo-crm.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "crm"); } } catch (e) {}
-document.write('<script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=4"><\\/script>');</script>` + s.slice(i);
+document.write('<script src="/demo/acceso.js?v=2"><\\/script><script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=4"><\\/script>');</script>` + s.slice(i);
 s = s.replace("<title>", "<title>Demo · ");
+// La demo no lleva las demos personales del CRM real (enlaces y seguimiento de clientes)
+if (!s.includes('<script src="/crm/demos.js?v=1"></script>')) throw new Error("No encuentro demos.js");
+s = s.replace(/\n<script src="\/crm\/demos\.js\?v=\d+"><\/script>/, "");
 // En la demo, el tipo de cliente se elige entre los que ya tienen los leads del proyecto
 const tv = "const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];";
 if (!s.includes(tv)) throw new Error("No encuentro tiposDe");
