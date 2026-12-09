@@ -30,13 +30,13 @@ async function avisar(asunto, texto) {
     const t = nodemailer.createTransport({ host: Deno.env.get("SMTP_HOST") || "smtp.ionos.es", port: 465, secure: true, auth: { user: usuario, pass } });
     await t.sendMail({ from: `"CDV by JCerezo · Demos" <${usuario}>`, to: Deno.env.get("DEMO_AVISO_PARA") || "javier@cdvbyjcerezo.com", subject: asunto, text: texto + "\n\nAbrir el CRM: " + CRM });
     r.correo = true;
-  } catch (e) { console.error("correo", e); }
+  } catch (e) { console.error("correo", e); r.error = String(e && e.message || e).slice(0, 200); }
   const topic = Deno.env.get("DEMO_NTFY_TOPIC");
   if (topic) try {
     const x = await fetch("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ topic, title: asunto, message: texto, priority: 4, tags: ["eyes"], click: CRM }) });
-    r.movil = x.ok;
-  } catch (e) { console.error("ntfy", e); }
+    r.movil = x.ok; if (!x.ok) r.ntfy = x.status + " " + (await x.text()).slice(0, 200);
+  } catch (e) { console.error("ntfy", e); r.ntfy = String(e).slice(0, 200); }
   return r;
 }
 
@@ -50,9 +50,11 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const ahora = new Date();
 
-  if (b.accion === "revisar") {
+  if (b.accion === "revisar" || b.accion === "probar_aviso") {
     const sec = Deno.env.get("DEMO_CRON_SECRET") || "";
     if (!sec || req.headers.get("x-cron-secret") !== sec) return res({ ok: false }, 401);
+    // Prueba de los avisos (correo + móvil), solo con la clave de pg_cron
+    if (b.accion === "probar_aviso") return res({ ok: true, ...(await avisar("Prueba de avisos de la demo", "Si te llega este mensaje, los avisos de la demo funcionan.")) });
     const hecho = { resumenes: 0, avisos48: 0, avisosCaduca: 0 };
     // 1) Visitas terminadas (sin latido en 20 min) → resumen en la ficha del lead
     const corte = new Date(ahora.getTime() - 20 * 60000).toISOString();
