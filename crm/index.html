@@ -3041,6 +3041,14 @@ function editarPerfil(id) {
 }
 
 /* ===== PROYECTOS ===== */
+// Tarifas del proyecto (catálogo activo), plegadas bajo cada proyecto
+function filaTarifas(p) {
+  const ts = catalogo.filter(c => c.proyecto_id === p.id && c.activo !== false);
+  if (!ts.length) return "";
+  const precio = (c) => c.precio_libre ? (c.detalle || "Precio a medida") : eur(+c.precio) + (c.unidad === "hora" ? "/hora" : "") + (c.detalle ? ` <small style="color:var(--texto3)">${esc(c.detalle)}</small>` : "");
+  return `<tr><td colspan="8" style="padding:4px 10px 10px 28px"><details><summary style="cursor:pointer;color:var(--oro-claro);font-size:13px">Tarifas (${ts.length})</summary>
+    <ul class="lista" style="margin-top:6px">${ts.slice(0, 60).map(c => `<li style="display:flex;justify-content:space-between;gap:10px"><span>${esc(c.nombre)}</span><span style="text-align:right">${precio(c)}</span></li>`).join("")}${ts.length > 60 ? `<li style="color:var(--texto3)">… y ${ts.length - 60} productos más (ver al hacer una propuesta)</li>` : ""}</ul></details></td></tr>`;
+}
 function vProyectos() {
   const vis = proyectos.filter(p => misProyectos.includes(p.id));
   const pct = (n) => (+n || 0).toLocaleString("es-ES") + " %";
@@ -3048,7 +3056,7 @@ function vProyectos() {
   <div class="tabla-env"><table><thead><tr><th>Proyecto</th><th>Cuenta</th><th class="num">Ticket</th>${esDir() ? `<th class="num">CDV by JCerezo</th>` : ""}<th class="num">Closer</th><th class="num">Setter</th><th class="num">Leads activos</th><th>Estado</th></tr></thead>
   <tbody>${vis.sort((a, b) => (a.cuenta || "").localeCompare(b.cuenta || "", "es") || a.nombre.localeCompare(b.nombre, "es")).map(p => { const ps = prodsDe(p.id); const segun = `<td class="num" style="color:var(--texto3)">según producto</td>`;
     return `<tr><td>${esc(p.nombre)}</td><td>${esc(p.cuenta || "")}</td><td class="num">${p.ticket ? eur(p.ticket) : "—"}</td>${esDir() ? (ps.length ? segun : `<td class="num">${pct(p.com_cdv)}</td>`) : ""}${ps.length ? segun + segun : `<td class="num">${pct(p.com_closer)}</td><td class="num">${pct(p.com_setter)}</td>`}<td class="num">${leads.filter(l => l.proyecto_id === p.id && esActivo(l)).length}</td><td><span class="pildora ${p.estado === "Activo" ? "p-ok" : "p-neutro"}">${esc(p.estado || "")}</span></td></tr>`
-    + ps.map(pr => `<tr><td style="padding-left:28px;color:var(--texto2)">↳ ${esc(pr.nombre)}</td><td></td><td></td>${esDir() ? `<td class="num">${pct(pr.com_cdv)}</td>` : ""}<td class="num">${pct(pr.com_closer)}</td><td class="num">${pct(pr.com_setter)}</td><td class="num">${leads.filter(l => l.proyecto_id === p.id && esActivo(l) && (l.productos || []).includes(pr.nombre)).length}</td><td></td></tr>`).join(""); }).join("") || `<tr><td colspan="8">Sin proyectos asignados todavía.</td></tr>`}</tbody></table></div>`;
+    + ps.map(pr => `<tr><td style="padding-left:28px;color:var(--texto2)">↳ ${esc(pr.nombre)}</td><td></td><td></td>${esDir() ? `<td class="num">${pct(pr.com_cdv)}</td>` : ""}<td class="num">${pct(pr.com_closer)}</td><td class="num">${pct(pr.com_setter)}</td><td class="num">${leads.filter(l => l.proyecto_id === p.id && esActivo(l) && (l.productos || []).includes(pr.nombre)).length}</td><td></td></tr>`).join("") + filaTarifas(p); }).join("") || `<tr><td colspan="8">Sin proyectos asignados todavía.</td></tr>`}</tbody></table></div>`;
 }
 
 /* ===== CONTACTOS ===== */
