@@ -875,7 +875,7 @@ function vPanel() {
     <div class="cifra"><div class="etiq">Leads activos</div><div class="num">${act.length}</div><div class="det">${eur(pipeline)} en pipeline</div></div>
     <div class="cifra"><div class="etiq">Valor ponderado</div><div class="num">${eur(pond)}</div><div class="det">según la probabilidad de cada etapa</div></div>
     <div class="cifra ${venc.length ? "alerta" : "bien"}"><div class="etiq">Pasos vencidos</div><div class="num">${venc.length}</div><div class="det">${venc.length ? "leads sin actualizar" : "todo al día"}${sinPaso.length ? ` · ${sinPaso.length} sin próximo paso` : ""}</div></div>
-    ${esDir() ? `<div class="cifra bien" data-vista="ventas" style="cursor:pointer"><div class="etiq">Ventas cerradas</div><div class="num">${ventas.length}</div><div class="det">${eur(ventas.reduce((s, v) => s + (+v.importe || 0), 0))} · ver ventas →</div></div>` : `<div class="cifra bien"><div class="etiq">Ganados</div><div class="num">${ganados.length}</div><div class="det">${eur(ganados.reduce((s, l) => s + (+l.valor || 0), 0))}</div></div>`}
+    ${esDir() ? `<div class="cifra bien" data-vista="ventas" style="cursor:pointer"><div class="etiq">Ventas cerradas</div><div class="num">${ventas.filter(v => !ventaAnulada(v)).length}</div><div class="det">${eur(ventas.filter(v => !ventaAnulada(v)).reduce((s, v) => s + (+v.importe || 0), 0))} · ver ventas →</div></div>` : `<div class="cifra bien"><div class="etiq">Ganados</div><div class="num">${ganados.length}</div><div class="det">${eur(ganados.reduce((s, l) => s + (+l.valor || 0), 0))}</div></div>`}
   </section>
   ${bloqueAvisosPedidos()}
   ${bloqueReunionesHoy()}
@@ -2215,6 +2215,7 @@ function nuevoLead() {
       .filter(x => x.proyecto_id === proyecto_id && esActivo(x) && !presupuestos.some(p => p.lead_id === x.id && p.estado !== "borrador"));
     if (dups.length && !confirm(`⚠ Puede que este lead ya exista:\n\n${dups.slice(0, 6).map(x => `• ${x.empresa} — ${x.etapa} · ${nomProy(x.proyecto_id)}${x.contacto ? " · " + x.contacto : ""}`).join("\n")}${dups.length > 6 ? `\n… y ${dups.length - 6} más` : ""}\n\nEs el mismo proyecto, sigue abierto y aún no tiene propuesta.\n¿Crearlo igualmente? (Aceptar = es otra oportunidad distinta · Cancelar = no crear y revisar el existente)`))
       return `No se ha creado. Ya existe: ${dups.slice(0, 3).map(x => x.empresa + " (" + x.etapa + ")").join(", ")}. Búscalo en el Pipeline.`;
+    if (!$("#n-paso").value.trim() || !$("#n-fecha").value) return "Falta el próximo paso con su fecha: todo lead abierto tiene que tenerlo.";
     const fila = {
       empresa, proyecto_id, contacto: $("#n-contacto").value.trim() || null, cargo: $("#n-cargo").value.trim() || null,
       telefono: $("#n-tel").value.trim() || null, email: $("#n-email").value.trim() || null,
@@ -2472,7 +2473,7 @@ async function abrirLead(id) { ultActCargado = 0;
       <form class="paso-form" id="f-hecho" hidden style="flex-direction:column;align-items:stretch;gap:8px;margin-bottom:10px">
         <textarea class="entrada" id="hecho-res" rows="2" placeholder="¿Cómo fue? (opcional) · p. ej. Reunión hecha: le interesa el zócalo, pide propuesta"></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label style="font-size:12.5px;color:var(--texto3)">Etapa</label><select class="entrada" id="hecho-etapa" style="flex:1;min-width:140px">${ETAPAS_VIVAS.map(e => `<option ${e === l.etapa ? "selected" : ""}>${e}</option>`).join("")}</select></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="entrada" id="hecho-accion" placeholder="Siguiente paso (opcional): Enviar propuesta, Llamar…" style="flex:2;min-width:160px"><input class="entrada" type="date" id="hecho-fecha" style="flex:1;min-width:130px"><button class="btn btn-oro" type="submit">Guardar</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="entrada" id="hecho-accion" placeholder="Siguiente paso: Enviar propuesta, Llamar… (obligatorio si sigue abierto)" style="flex:2;min-width:160px"><input class="entrada" type="date" id="hecho-fecha" style="flex:1;min-width:130px"><button class="btn btn-oro" type="submit">Guardar</button></div>
       </form>
       <form class="paso-form" id="f-paso"><input class="entrada" id="paso-accion" aria-label="Acción" value="${esc(l.proximo_paso || "Llamar")}"><input class="entrada" type="date" id="paso-fecha" aria-label="Fecha" value="${l.proximo_paso_fecha || ""}"><button class="btn" type="submit">Programar</button></form></div>
     ${bloqueVerificacion(l)}
@@ -2596,7 +2597,8 @@ async function abrirLead(id) { ultActCargado = 0;
   if (fHecho) fHecho.onsubmit = async (e) => {
     e.preventDefault();
     const res = $("#hecho-res").value.trim(), et = $("#hecho-etapa").value, a = $("#hecho-accion").value.trim(), f = $("#hecho-fecha").value;
-    if (a && !f) return aviso("Pon fecha al siguiente paso, o déjalo en blanco", true);
+    if (a && !f) return aviso("Pon fecha al siguiente paso", true);
+    if (!a && esActivo({...l, etapa: et || l.etapa})) return aviso("Este lead sigue abierto: programa el siguiente paso con su fecha", true);
     try {
       await nota("nota", `✓ Hecho: ${l.proximo_paso}${l.proximo_paso_fecha ? " (" + fF(l.proximo_paso_fecha) + ")" : ""}${res ? " — " + res : ""}`);
       const cambios = {proximo_paso: a || "", proximo_paso_fecha: a ? f : null};
@@ -3068,7 +3070,8 @@ function vPropuestas() {
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
   const suma = (arr) => arr.reduce((s, p) => s + (+p.subtotal || 0), 0);
   const env = base.filter(p => p.estado === "enviado"), ace = base.filter(p => p.estado === "aceptado"), rec = base.filter(p => p.estado === "rechazado");
-  const tasa = ace.length + rec.length ? Math.round(ace.length / (ace.length + rec.length) * 100) : null;
+  const cadu = env.filter(p => p.validez && p.validez < hoy);   // caducadas sin respuesta: cuentan como no aceptadas
+  const tasa = ace.length + rec.length + cadu.length ? Math.round(ace.length / (ace.length + rec.length + cadu.length) * 100) : null;
   const cpDe = (p) => comisionPrevista(p, leads.find(x => x.id === p.lead_id));
   const verCom = base.some(p => cpDe(p));
   const comEnJuego = env.reduce((s, p) => s + ((cpDe(p) || {}).total || 0), 0);
@@ -3079,12 +3082,12 @@ function vPropuestas() {
     <div class="cifra"><div class="etiq">Enviadas pendientes</div><div class="num">${env.length}</div><div class="det">${eur(suma(env))} en juego</div></div>
     <div class="cifra bien"><div class="etiq">Aceptadas</div><div class="num">${ace.length}</div><div class="det">${eur(suma(ace))}</div></div>
     ${verCom ? `<div class="cifra bien"><div class="etiq">Comisión prevista en juego</div><div class="num">${eur(comEnJuego)}</div><div class="det">de las enviadas pendientes · tu parte ${eur(miParte)}</div></div>` : ""}
-    <div class="cifra"><div class="etiq">Tasa de aceptación</div><div class="num">${tasa != null ? tasa + " %" : "—"}</div><div class="det">${ace.length} aceptadas · ${rec.length} rechazadas</div></div>
+    <div class="cifra"><div class="etiq">Tasa de aceptación</div><div class="num">${tasa != null ? tasa + " %" : "—"}</div><div class="det">${ace.length} aceptadas · ${rec.length} rechazadas${cadu.length ? ` · ${cadu.length} caducadas` : ""}</div></div>
   </div>
   <div class="barra-herr"><div class="izq">${chipsProyecto("fprop", filtroPropProy)}</div></div>
   <div class="filtros" style="margin-bottom:12px">${est("", "Todas")}${est("borrador", "Borrador")}${est("enviado", "Enviadas")}${est("caducada", "Caducadas sin respuesta")}${est("aceptado", "Aceptadas")}${est("rechazado", "Rechazadas")}</div>
   <div class="tabla-env"><table><thead><tr><th>Nº</th><th>Cliente</th><th>Proyecto</th><th>Fecha</th><th>Válida hasta</th><th class="num">Base</th><th class="num">Total</th>${verCom ? `<th class="num">Comisión prevista</th>` : ""}<th>Estado</th>${esDir() ? "<th>Preparada por</th>" : ""}</tr></thead><tbody>
-  ${lista.length ? lista.map(p => { const l = leads.find(x => x.id === p.lead_id) || {}; const cad = p.estado === "enviado" && p.validez && p.validez < hoy; const e = ESTADO_PRESU[p.estado] || [p.estado, "p-neutro"];
+  ${lista.length ? lista.map(p => { const l = leads.find(x => x.id === p.lead_id) || {}; const cad = p.estado === "enviado" && p.validez && p.validez < hoy; const e = cad ? ["Caducada sin respuesta", "p-mal"] : ESTADO_PRESU[p.estado] || [p.estado, "p-neutro"];
     return `<tr class="clic" data-prop="${p.id}"><td><b style="font-weight:600">${esc(p.numero || "—")}</b></td><td>${esc(l.empresa || "")}<small style="display:block;color:var(--texto3)">${esc(l.contacto || "")}</small></td><td><span class="area dir">${etiquetaProy(l.proyecto_id)}</span></td>
       <td>${fDMA(p.fecha)}</td><td${cad ? ` style="color:var(--mal)" title="Caducada: llama al cliente"` : ""}>${fDMA(p.validez) || "—"}${cad ? " ⚠" : ""}</td><td class="num">${eur(p.subtotal)}</td><td class="num"><b style="font-weight:600">${eur(p.total)}</b></td>${verCom ? (cp => `<td class="num">${cp ? `<b style="font-weight:600;color:var(--bien)">${eur(cp.total)}</b>${cp.reparto.length > 1 ? `<small style="display:block;color:var(--texto3)">${cp.reparto.map(([n, v]) => `${esc(n)} ${eur(v)}`).join(" · ")}</small>` : ""}` : "—"}</td>`)(cpDe(p)) : ""}
       <td><span class="pildora ${e[1]}">${e[0]}</span>${compraDePresu(p.id) ? (compraDePresu(p.id).estado === "anulado" ? ` <small style="color:var(--texto3)">· venta anulada</small>` : ` <small style="color:var(--ok)">· en ventas</small>`) : ""}</td>${esDir() ? `<td>${esc(nomPersona(p.creado_por) || "—")}</td>` : ""}</tr>`; }).join("")
