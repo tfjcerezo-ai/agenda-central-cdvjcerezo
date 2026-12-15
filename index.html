@@ -2638,7 +2638,10 @@ function editarVenta(id) {
 function evRecalcComisiones() {
   const proyectoKey = document.getElementById('ev_proyecto')?.value || '';
   const imp = parseFloat(document.getElementById('ev_importe')?.value) || 0;
-  const com = getProyectoComisiones(proyectoKey);
+  const com0 = getProyectoComisiones(proyectoKey);
+  // soloAlta: en cuota mensual el closer no cobra y la cuota entera es de CDV by JCerezo
+  const enCuota = com0.soloAlta && document.getElementById('ev_tipo_cobro')?.value === 'mensual';
+  const com = enCuota ? {...com0, comCDV: com0.comCDV + com0.comCloser, comCloser: 0} : com0;
   const cdv = r2(imp*(com.comCDV/100));
   const closer = r2(imp*(com.comCloser/100));
   const setter = r2(imp*(com.comSetter/100));
@@ -2671,6 +2674,7 @@ function evTipoCobroChange() {
   if(tipo === 'mensual') {
     fechaInput.value = proximoCobro6();
   }
+  if(getProyectoComisiones(document.getElementById('ev_proyecto')?.value || '').soloAlta) evRecalcComisiones();
 }
 
 function guardarEditVenta(id) {
@@ -2846,6 +2850,16 @@ const PROYECTOS_COMERCIALES = [
   // Eventos: ingreso directo de CDV by JCerezo (caché, comisión de sala, inscripciones), 100 % empresa
   {nombre:'LIGA25DJ',cuenta:'Eventos',estado:'Activo',comCloser:0,comSetter:0,comCDV:100},
   {nombre:'Varios',cuenta:'Eventos',estado:'Activo',comCloser:0,comSetter:0,comCDV:100},
+  // ÁREA 04, Consultoría y Dirección comercial: 15 % closer solo sobre la venta (alta o pago único).
+  // En cuotas mensuales el closer no cobra (soloAlta): la cuota es 100 % CDV by JCerezo. Aprobado por Javier 15-12-2026.
+  {nombre:'CRM + Agenda',cuenta:'ÁREA 04',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'CRM',cuenta:'ÁREA 04',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'ERP',cuenta:'ÁREA 04',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'Páginas web',cuenta:'ÁREA 04',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'Diseño y redes',cuenta:'ÁREA 04',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'Oficina de IA',cuenta:'ÁREA 04',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'Consultoría estratégica',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
+  {nombre:'Dirección comercial externa',estado:'Activo',comCloser:15,comSetter:0,comCDV:85,soloAlta:true},
 ];
 
 // Función para actualizar dropdowns de Nueva Venta
@@ -2866,8 +2880,9 @@ function opcionesProyectoVenta(seleccion) {
   const sueltos = PROYECTOS_COMERCIALES.filter(p=>!p.cuenta);
   const jb = PROYECTOS_COMERCIALES.filter(p=>p.cuenta==='José Bernad');
   const ev = PROYECTOS_COMERCIALES.filter(p=>p.cuenta==='Eventos');
+  const a4 = PROYECTOS_COMERCIALES.filter(p=>p.cuenta==='ÁREA 04');
   const opt = p => `<option value="${claveVenta(p)}" ${claveVenta(p)===seleccion?'selected':''}>${p.nombre} (${p.estado})</option>`;
-  return sueltos.map(opt).join('') + (jb.length ? `<optgroup label="José Bernad — elige el producto">${jb.map(opt).join('')}</optgroup>` : '')
+  return sueltos.map(opt).join('') + (a4.length ? `<optgroup label="ÁREA 04 — closer 15 % solo sobre la venta">${a4.map(opt).join('')}</optgroup>` : '') + (jb.length ? `<optgroup label="José Bernad — elige el producto">${jb.map(opt).join('')}</optgroup>` : '')
     + (ev.length ? `<optgroup label="Eventos — ingreso 100 % CDV by JCerezo">${ev.map(p=>opt(p).replace(p.nombre+' (', 'Eventos · '+p.nombre+' (')).join('')}</optgroup>` : '');
 }
 function claveDeVenta(v) {
