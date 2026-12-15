@@ -455,7 +455,8 @@ const fHora = (s) => new Date(s).toLocaleString("es-ES", {day: "numeric", month:
 const rel = (s) => { const n = difDias(s); if (n === null) return "sin fecha"; if (n === 0) return "hoy"; if (n === 1) return "mañana"; if (n === -1) return "ayer"; if (n < 0) return "hace " + (-n) + " d"; if (n < 7) return "en " + n + " d"; return fF(s); };
 const estadoPaso = (s) => { const n = difDias(s); return n === null ? "" : n < 0 ? "vencido" : n === 0 ? "hoy" : ""; };
 const iniciales = (s) => String(s || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
-const esDir = () => yo && yo.rol === "director";
+const esLector = () => !!yo && yo.rol === "lector";   // solo lectura: ve lo mismo que el director, la base de datos le impide cambiar nada
+const esDir = () => yo && (yo.rol === "director" || yo.rol === "lector");
 const esSocio = (proy) => !!yo && miembros.some(m => m.perfil_id === yo.id && m.socio && (!proy || m.proyecto_id === proy));
 const veVentas = () => esDir() || esSocio();
 const normNom = (n) => String(n || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -715,7 +716,8 @@ async function arrancar() {
   if (!perfil.activo) { await sb.auth.signOut(); return pantallaAcceso("entrar", `Hola ${esc(perfil.nombre)}: tu cuenta está pendiente de activación. Javier te dará acceso y te asignará tus proyectos.`); }
   yo = perfil;
   $("#acceso").hidden = true; $("#app").hidden = false;
-  $("#pie-usuario").innerHTML = `${esc(yo.nombre)} · ${{director: "Director", closer: "Closer", setter: "Setter"}[yo.rol]}<br><a href="#" id="salir" style="color:var(--oro-claro)">Cerrar sesión</a>`;
+  if (esLector() && !document.getElementById("aviso-lector")) document.body.insertAdjacentHTML("afterbegin", `<div id="aviso-lector" style="position:sticky;top:0;z-index:9999;background:#3a2f0b;color:#E6C877;text-align:center;font-size:13px;padding:6px 10px">Modo solo lectura: puedes ver todo, pero no se guarda ningún cambio.</div>`);
+  $("#pie-usuario").innerHTML = `${esc(yo.nombre)} · ${{director: "Director", closer: "Closer", setter: "Setter", lector: "Solo lectura"}[yo.rol]}<br><a href="#" id="salir" style="color:var(--oro-claro)">Cerrar sesión</a>`;
   $("#salir").onclick = (e) => { e.preventDefault(); salir(); };
   document.querySelectorAll("[data-solo-director]").forEach(b => b.hidden = !esDir());
   await cargarTodo();
@@ -2990,7 +2992,7 @@ function vEquipo() {
     const ps = miembros.filter(m => m.perfil_id === p.id).map(m => etiquetaColor(m.proyecto_id, m.socio));
     const nl = leads.filter(l => l.closer_id === p.id || l.setter_id === p.id).length;
     return `<tr class="clic" data-perfil="${p.id}"><td><div class="celda-nom"><span class="avatar">${iniciales(p.nombre)}</span><div>${esc(p.nombre)}<small>${esc(p.email || "")}</small></div></div></td>
-      <td>${{director: "Director", closer: "Closer", setter: "Setter"}[p.rol]}</td><td>${p.rol === "director" ? "Todos" : ps.length ? `<div class="filtros" style="gap:5px">${ps.join("")}</div>` : `<span style="color:var(--aviso)">Ninguno</span>`}</td>
+      <td>${{director: "Director", closer: "Closer", setter: "Setter", lector: "Solo lectura"}[p.rol]}</td><td>${p.rol === "director" ? "Todos" : ps.length ? `<div class="filtros" style="gap:5px">${ps.join("")}</div>` : `<span style="color:var(--aviso)">Ninguno</span>`}</td>
       <td class="num">${nl}</td><td>${p.activo ? `<span class="pildora p-ok">Activo</span>` : `<span class="pildora p-aviso">Pendiente</span>`}</td></tr>`;
   };
   return `<div class="cabecera"><div><h2>Equipo</h2><div class="sub">Activa a los comerciales, elige su papel y en qué proyectos trabajan</div></div></div>
@@ -3007,7 +3009,7 @@ function editarPerfil(id) {
   modal(`<h3>${esc(p.nombre)}</h3><p>${esc(p.email || "")}</p>
     <div class="rejilla-campos">
       <div class="campo"><label for="p-nombre">Nombre</label><input id="p-nombre" value="${esc(p.nombre)}"></div>
-      <div class="campo"><label for="p-rol">Papel</label><select id="p-rol" ${esYo ? "disabled" : ""}>${["closer", "setter", "director"].map(r => `<option value="${r}" ${r === p.rol ? "selected" : ""}>${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}</select></div>
+      <div class="campo"><label for="p-rol">Papel</label><select id="p-rol" ${esYo ? "disabled" : ""}>${[["closer", "Closer"], ["setter", "Setter"], ["director", "Director"], ["lector", "Solo lectura (ve todo, no cambia nada)"]].map(([r, n]) => `<option value="${r}" ${r === p.rol ? "selected" : ""}>${n}</option>`).join("")}</select></div>
       <div class="campo"><label for="p-activo">Acceso</label><select id="p-activo" ${esYo ? "disabled" : ""}><option value="1" ${p.activo ? "selected" : ""}>Activo</option><option value="0" ${!p.activo ? "selected" : ""}>Sin acceso</option></select></div>
     </div>
     <div><div class="etiq" style="margin-bottom:4px">Proyectos en los que trabaja</div><p class="nota-ejemplo" style="margin:0 0 8px">Marca <b>Socio</b> para que vea todos los leads, reuniones y ventas de ese proyecto, no solo los suyos.</p>
