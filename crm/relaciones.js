@@ -36,7 +36,7 @@
       <input class="entrada buscar" id="rel-buscar" type="search" placeholder="Buscar" value="${esc(buscar)}" style="max-width:200px">
       ${esLector() ? "" : `<button class="btn btn-oro" data-rel-nueva>+ Nueva relación</button>`}</div></div>
       <div class="kanban-scroll"><div class="kanban">${ESTADOS.map(e => { const g = ls.filter(r => r.estado === e).sort((a, b) => (a.proximo_paso_fecha || "9").localeCompare(b.proximo_paso_fecha || "9"));
-        return `<section class="columna ${["Finalizada", "Descartada"].includes(e) ? "cerrada" : ""}"><div class="col-cab"><div class="col-tit"><h3>${e}</h3><span class="cnt">${g.length}</span></div></div><div class="tarjetas">${g.length ? g.map(tarjeta).join("") : `<div class="vacia">—</div>`}</div></section>`; }).join("")}</div></div>`;
+        return `<section class="columna ${["Finalizada", "Descartada"].includes(e) ? "cerrada" : ""}" data-rel-estado="${e}"><div class="col-cab"><div class="col-tit"><h3>${e}</h3><span class="cnt">${g.length}</span></div></div><div class="tarjetas">${g.length ? g.map(tarjeta).join("") : `<div class="vacia">—</div>`}</div></section>`; }).join("")}</div></div>`;
   };
 
   function formulario(r) {
@@ -88,8 +88,48 @@
     rels = null; aviso("Guardado");
   }
 
+  // Mover una relación de estado arrastrándola (ratón, o dedo manteniendo pulsado medio segundo)
+  async function mover(id, estado) {
+    if (esLector()) return aviso("Modo solo lectura", true);
+    const r = rels.find(x => x.id === id); if (!r || r.estado === estado) return;
+    const antes = r.estado; r.estado = estado; render();
+    const {error} = await sb.from("crm_relaciones").update({estado, actualizado: new Date().toISOString()}).eq("id", id);
+    if (error) { r.estado = antes; render(); return fallo(error, "No se pudo mover"); }
+    await sb.from("crm_relaciones_act").insert({relacion_id: id, autor_id: yo.id, tipo: "nota", texto: "Estado: " + antes + " → " + estado});
+    act.unshift({relacion_id: id, texto: "Estado: " + antes + " → " + estado, fecha: new Date().toISOString()});
+    aviso(r.nombre + " → " + estado);
+  }
+  function arrastre(m) {
+    const cols = [...m.querySelectorAll("[data-rel-estado]")];
+    const marca = (c) => cols.forEach(x => x.style.outline = x === c ? "2px dashed var(--oro)" : "");
+    m.querySelectorAll("[data-rel]").forEach(t => {
+      t.draggable = true; t.style.cursor = "grab";
+      t.ondragstart = (e) => { e.dataTransfer.setData("text/plain", t.dataset.rel); t.style.opacity = ".45"; };
+      t.ondragend = () => { t.style.opacity = ""; marca(null); };
+      // Táctil
+      let timer = null, activo = false, fant = null, sobre = null, x0 = 0, y0 = 0;
+      t.addEventListener("touchstart", (e) => { if (e.touches.length !== 1) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+        timer = setTimeout(() => { timer = null; activo = true; t.style.opacity = ".45"; if (navigator.vibrate) navigator.vibrate(30);
+          const rc = t.getBoundingClientRect(); fant = t.cloneNode(true); Object.assign(fant.style, {position: "fixed", left: rc.left + "px", top: rc.top + "px", width: rc.width + "px", zIndex: 9999, pointerEvents: "none", opacity: ".92"});
+          fant._dx = x0 - rc.left; fant._dy = y0 - rc.top; document.body.appendChild(fant); }, 450); }, {passive: true});
+      t.addEventListener("touchmove", (e) => { const p = e.touches[0];
+        if (!activo) { if (timer && (Math.abs(p.clientX - x0) > 10 || Math.abs(p.clientY - y0) > 10)) { clearTimeout(timer); timer = null; } return; }
+        e.preventDefault(); fant.style.left = (p.clientX - fant._dx) + "px"; fant.style.top = (p.clientY - fant._dy) + "px";
+        const b = document.elementFromPoint(p.clientX, p.clientY); sobre = b && b.closest("[data-rel-estado]"); marca(sobre); }, {passive: false});
+      const fin = (e) => { clearTimeout(timer); timer = null; if (!activo) return; e.preventDefault(); activo = false; if (fant) fant.remove(); fant = null; t.style.opacity = ""; marca(null);
+        t._ignorar = true; setTimeout(() => t._ignorar = false, 400); if (sobre) mover(+t.dataset.rel, sobre.dataset.relEstado); sobre = null; };
+      t.addEventListener("touchend", fin); t.addEventListener("touchcancel", fin);
+    });
+    cols.forEach(c => {
+      c.ondragover = (e) => { e.preventDefault(); marca(c); };
+      c.ondragleave = (e) => { if (!c.contains(e.relatedTarget)) c.style.outline = ""; };
+      c.ondrop = (e) => { e.preventDefault(); marca(null); const id = +e.dataTransfer.getData("text/plain"); if (id) mover(id, c.dataset.relEstado); };
+    });
+  }
+
   window.enlazarRelaciones = function (m) {
-    m.querySelectorAll("[data-rel]").forEach(b => { const abrir = () => { const r = rels.find(x => x.id === +b.dataset.rel); modal(formulario(r), () => guardar(r), "Guardar"); }; b.onclick = abrir; b.onkeydown = (e) => { if (e.key === "Enter") abrir(); }; });
+    arrastre(m);
+    m.querySelectorAll("[data-rel]").forEach(b => { const abrir = () => { if (b._ignorar) return; const r = rels.find(x => x.id === +b.dataset.rel); modal(formulario(r), () => guardar(r), "Guardar"); }; b.onclick = abrir; b.onkeydown = (e) => { if (e.key === "Enter") abrir(); }; });
     m.querySelectorAll("[data-rel-nueva]").forEach(b => b.onclick = () => modal(formulario(null), () => guardar(null), "Crear"));
     m.querySelectorAll("[data-rel-emp]").forEach(b => b.onclick = () => { filtroEmp = b.dataset.relEmp; render(); });
     const bu = m.querySelector("#rel-buscar"); if (bu) bu.oninput = () => { buscar = bu.value; const pos = bu.selectionStart; render(); const n = document.getElementById("rel-buscar"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
