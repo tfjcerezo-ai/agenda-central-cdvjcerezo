@@ -279,6 +279,7 @@
     "crear-borrador": "Demo: en la versión real el correo queda como borrador en tu buzón para revisarlo y enviarlo.",
     "informe-semanal": "Demo: en la versión real el informe llega a tu correo en Excel y PDF.",
     "enviar-pedido": "Demo: en la versión real el pedido se envía al proveedor.",
+    "invitar": "Demo: en la versión real la persona recibe un correo para crear su contraseña y entra ya activada.",
   };
   const fetchReal = window.fetch.bind(window);
   window.fetch = async function (entrada, init) {

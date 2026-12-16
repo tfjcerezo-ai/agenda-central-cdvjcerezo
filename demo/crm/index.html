@@ -720,8 +720,8 @@ async function arrancar() {
   if (!user) return pantallaAcceso("entrar");
   const {data: perfil, error} = await sb.from("crm_perfiles").select("*").eq("id", user.id).maybeSingle();
   if (error) return fallo(error, "No se pudo cargar tu perfil");
-  if (!perfil) return pantallaAcceso("entrar", "Tu cuenta existe pero no tiene perfil en el CRM. Avisa a Javier.");
-  if (!perfil.activo) { await sb.auth.signOut(); return pantallaAcceso("entrar", `Hola ${esc(perfil.nombre)}: tu cuenta está pendiente de activación. Javier te dará acceso y te asignará tus proyectos.`); }
+  if (!perfil) return pantallaAcceso("entrar", "Tu cuenta existe pero no tiene perfil en el CRM. Avisa a la dirección.");
+  if (!perfil.activo) { await sb.auth.signOut(); return pantallaAcceso("entrar", `Hola ${esc(perfil.nombre)}: tu cuenta está pendiente de activación. La dirección te dará acceso y te asignará tus proyectos.`); }
   yo = perfil;
   $("#acceso").hidden = true; $("#app").hidden = false;
   if (esLector() && !document.getElementById("aviso-lector")) document.body.insertAdjacentHTML("afterbegin", `<div id="aviso-lector" style="position:sticky;top:0;z-index:9999;background:#3a2f0b;color:#E6C877;text-align:center;font-size:13px;padding:6px 10px">Modo solo lectura: puedes ver todo, pero no se guarda ningún cambio.</div>`);
@@ -818,6 +818,7 @@ function enlazar(r) {
   const bq = $("#buscar", r); if (bq) bq.oninput = () => { busqueda = bq.value; const pos = bq.selectionStart; render(); const n = $("#buscar"); n.focus(); n.setSelectionRange(pos, pos); };
   const vp = $("#ver-perdidos", r); if (vp) vp.onclick = () => { verPerdidos = !verPerdidos; render(); };
   r.querySelectorAll("[data-perfil]").forEach(b => b.onclick = () => editarPerfil(b.dataset.perfil));
+  const ac = $("#alta-comercial", r); if (ac) ac.onclick = () => altaComercial();
   r.querySelectorAll("[data-factura]").forEach(b => b.onclick = () => { const f = facturas.find(x => +x.id === +b.dataset.factura); if (f && f.emitida_erp && window.verFacturaERP) verFacturaERP(f); else editarFactura(+b.dataset.factura); });
   const nf = $("#nueva-factura", r); if (nf) nf.onclick = () => editarFactura(null);
   const ef = $("#emitir-factura", r); if (ef) ef.onclick = () => window.emitirFactura && emitirFactura();
@@ -2208,7 +2209,7 @@ function posiblesDuplicados(f) {
 }
 function nuevoLead() {
   const proyVisibles = proyectos.filter(p => misProyectos.includes(p.id));
-  if (!proyVisibles.length) return aviso("No tienes proyectos asignados. Pide a Javier que te dé de alta en alguno.", true);
+  if (!proyVisibles.length) return aviso("No tienes proyectos asignados. Pide a la dirección que te dé de alta en alguno.", true);
   const personas = perfiles.filter(p => p.activo);
   const mañana = new Date(); mañana.setDate(mañana.getDate() + 1);
   modal(`<h3>Nuevo lead</h3>
@@ -3012,11 +3013,38 @@ function vEquipo() {
       <td>${{director: "Director", closer: "Closer", setter: "Setter", lector: "Solo lectura"}[p.rol]}</td><td>${p.rol === "director" ? "Todos" : ps.length ? `<div class="filtros" style="gap:5px">${ps.join("")}</div>` : `<span style="color:var(--aviso)">Ninguno</span>`}</td>
       <td class="num">${nl}</td><td>${p.activo ? `<span class="pildora p-ok">Activo</span>` : `<span class="pildora p-aviso">Pendiente</span>`}</td></tr>`;
   };
-  return `<div class="cabecera"><div><h2>Equipo</h2><div class="sub">Activa a los comerciales, elige su papel y en qué proyectos trabajan</div></div></div>
-  <div class="bloque" style="margin-bottom:16px"><p style="font-size:13px;color:var(--texto2)">Para dar acceso a un closer o setter: envíale el enlace de este CRM y que pulse <b>Crear cuenta</b>. Aparecerá aquí como <b>Pendiente</b>; pulsa sobre su nombre para activarlo y asignarle proyectos.<br>Enlace: <b>${esc(location.origin + location.pathname)}</b></p></div>
+  return `<div class="cabecera"><div><h2>Equipo</h2><div class="sub">Da de alta a los comerciales, elige su papel y en qué proyectos trabajan</div></div>${esLector() ? "" : `<button class="btn btn-oro" id="alta-comercial">+ Añadir comercial</button>`}</div>
+  <div class="bloque" style="margin-bottom:16px"><p style="font-size:13px;color:var(--texto2)"><b>Para dar acceso a alguien:</b> pulsa <b>«+ Añadir comercial»</b>, pon su nombre, su correo, su papel y sus proyectos. Le llega un correo para crear su contraseña y entra ya activado.<br>
+    Si alguien crea la cuenta por su cuenta con el enlace del CRM («Crear cuenta»), aparecerá aquí como <b>Pendiente</b>: pulsa sobre su nombre para activarlo.<br>Enlace: <b>${esc(location.origin + location.pathname)}</b></p></div>
   ${pend.length ? `<h3 style="margin:8px 0">Pendientes de activar (${pend.length})</h3><div class="tabla-env"><table><thead><tr><th>Persona</th><th>Papel</th><th>Proyectos</th><th class="num">Leads</th><th>Estado</th></tr></thead><tbody>${pend.map(fila).join("")}</tbody></table></div>` : ""}
   <h3 style="margin:16px 0 8px">Activos (${act.length})</h3>
   <div class="tabla-env"><table><thead><tr><th>Persona</th><th>Papel</th><th>Proyectos</th><th class="num">Leads</th><th>Estado</th></tr></thead><tbody>${act.map(fila).join("")}</tbody></table></div>`;
+}
+
+// Alta de un comercial por la dirección: cuenta activa, papel, proyectos y correo para crear su contraseña (función «invitar»)
+function altaComercial() {
+  const lista = [...proyectos].sort((a, b) => (a.cuenta || "").localeCompare(b.cuenta || "", "es") || a.nombre.localeCompare(b.nombre, "es"));
+  modal(`<h3>Añadir comercial</h3><p class="nota-ejemplo" style="margin-bottom:10px">Le llegará un correo para crear su contraseña. Entrará ya activado y solo verá sus proyectos.</p>
+    <div class="rejilla-campos">
+      <div class="campo"><label for="ac-nombre">Nombre y apellidos *</label><input id="ac-nombre" required maxlength="80"></div>
+      <div class="campo"><label for="ac-email">Correo *</label><input id="ac-email" type="email" required maxlength="120"></div>
+      <div class="campo"><label for="ac-rol">Papel</label><select id="ac-rol">${[["closer", "Closer"], ["setter", "Setter"], ["director", "Director"], ["lector", "Solo lectura (ve todo, no cambia nada)"]].map(([r, n]) => `<option value="${r}">${n}</option>`).join("")}</select></div>
+    </div>
+    <div><div class="etiq" style="margin-bottom:4px">Proyectos en los que trabaja</div><p class="nota-ejemplo" style="margin:0 0 8px">Marca <b>Socio</b> para que vea todos los leads, reuniones y ventas de ese proyecto, no solo los suyos.</p>
+      <div id="ac-proys" style="display:grid;gap:6px">${lista.map(pr => `<div style="display:flex;gap:10px;align-items:center;font-size:13px"><label style="display:flex;gap:6px;align-items:center;flex:1"><input type="checkbox" data-proy value="${esc(pr.id)}"> ${esc(pr.cuenta ? pr.cuenta + " · " : "")}${esc(pr.nombre)}</label><label style="display:flex;gap:4px;align-items:center;color:var(--texto3)"><input type="checkbox" data-socio="${esc(pr.id)}"> Socio</label></div>`).join("")}</div></div>`, async () => {
+    const nombre = $("#ac-nombre").value.trim(), email = $("#ac-email").value.trim();
+    if (nombre.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return "Pon el nombre y un correo válido.";
+    document.querySelectorAll("#ac-proys [data-socio]:checked").forEach(c => { const pc = document.querySelector(`#ac-proys [data-proy][value="${c.dataset.socio}"]`); if (pc) pc.checked = true; });
+    const proyectosSel = [...document.querySelectorAll("#ac-proys [data-proy]:checked")].map(i => ({id: i.value, socio: !!document.querySelector(`#ac-proys [data-socio="${i.value}"]:checked`)}));
+    const rol = $("#ac-rol").value;
+    if (rol !== "director" && rol !== "lector" && !proyectosSel.length && !confirm("No has marcado ningún proyecto: no verá ningún lead hasta que se lo asignes. ¿Darle de alta igualmente?")) return "Marca sus proyectos.";
+    const {data, error} = await sb.functions.invoke("invitar", {body: {nombre, email, rol, proyectos: proyectosSel}});
+    if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) {} return m; }
+    if (data && data.error) return data.error;
+    if (data && data.demo) return;
+    await cargarTodo();
+    aviso(data && data.correo ? `${nombre} dado de alta. Le ha llegado un correo para crear su contraseña.` : `${nombre} dado de alta, pero el correo no se pudo enviar: dile que entre en el CRM y pulse «He olvidado mi contraseña».`, !(data && data.correo));
+  }, "Dar de alta y enviar invitación");
 }
 
 function editarPerfil(id) {
@@ -3387,7 +3415,7 @@ function vVentasSocio(vs, sumF, total, porProd) {
   ${vs.map(v => { const id = proyDeVenta(v), e = ESTADO_VENTA[v.estado] || [v.estado, "p-neutro"];
     return `<tr><td>${esc(v.cliente)}${v.notas ? `<small style="display:block;color:var(--texto3);max-width:260px;white-space:normal">${esc(v.notas)}</small>` : ""}</td><td><span class="area dir">${id ? etiquetaProy(id) : esc(v.proyecto || "—")}${prodDeVenta(v) ? " · " + esc(prodDeVenta(v).nombre) : ""}</span></td><td class="num">${eur(v.importe)}</td><td>${esc([v.closer, v.closer2].filter(Boolean).join(" + ") || "—")}</td><td>${esc(v.setter || "—")}</td><td class="num">${eur((+v.com_closer || 0) + (+v.com_closer2 || 0))}</td><td class="num">${eur(v.com_setter)}</td><td class="num"><b style="font-weight:600">${eur(mia(v))}</b></td><td><span class="pildora ${e[1]}">${e[0]}</span></td></tr>`; }).join("") || `<tr><td colspan="9">No hay ventas con este filtro.</td></tr>`}
   </tbody></table></div>
-  <p style="font-size:12px;color:var(--texto3);margin-top:10px">Las ventas las registra Javier. Si falta alguna o ves un importe que no cuadra, díselo.</p>`;
+  <p style="font-size:12px;color:var(--texto3);margin-top:10px">Las ventas las registra la dirección. Si falta alguna o ves un importe que no cuadra, díselo.</p>`;
 }
 function editarFactura(id) {
   const f = id ? facturas.find(x => x.id === id) : null;
