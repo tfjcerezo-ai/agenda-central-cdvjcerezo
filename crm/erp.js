@@ -35,6 +35,8 @@
     // Solo sale cuando se active en los datos del emisor (qr_activo y qr_url confirmada con el documento técnico de la AEAT).
     const conQR = !borrador && !proforma && em.qr_activo && em.qr_url && f.numero;
     const urlQR = conQR ? `${em.qr_url}${em.qr_url.includes("?") ? "&" : "?"}nif=${encodeURIComponent(String(em.nif || "").trim())}&numserie=${encodeURIComponent(f.numero)}&fecha=${fDMA(f.fecha).replace(/\//g, "-")}&importe=${r2(base + iva).toFixed(2)}` : "";
+    // Posición del QR: abajo a la derecha por defecto (junto a los datos de pago); «arriba» si la AEAT lo exigiera
+    const bloqueQR = conQR ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:8px;flex:none;width:44mm"><div id="qr" style="width:35mm;height:35mm">${svgQR(urlQR)}</div>${em.verifactu_activo ? `<div style="text-align:center;font-size:8.5px;font-weight:700;line-height:1.3">Factura verificable en la sede electrónica de la AEAT<br>VERI*FACTU</div>` : ""}</div>` : "";
     const titulo = f.tipo === "liquidacion" ? "LIQUIDACIÓN DE COMISIONES " + String(f.cliente || "").toUpperCase().replace(/\s*S\.?L\.?U?\.?$/, "") : (f.concepto || "DETALLE");
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${proforma ? "Factura proforma" : borrador ? "Borrador" : "Factura " + esc(f.numero)} · ${esc(f.cliente)}</title>
 <style>
@@ -48,14 +50,14 @@
  table{width:100%;border-collapse:collapse;margin-top:22px;font-size:11px}th,td{border:1px solid #F2C200;padding:4px 6px}thead tr.t th{background:#F2C200;text-align:center;font-weight:700}
  thead tr.h th{background:#fff;font-weight:700}.c{text-align:center}.n{text-align:right;white-space:nowrap}tr.tit td{background:#FFF8DC;font-weight:700;font-size:10px}
  .tot{width:100%;margin-top:0}.tot td{border:1px solid #F2C200}.tot .et{text-align:center}.pagar td{background:#111;color:#fff;font-weight:700;border-top:3px solid #c00}
- .pago{margin-top:18px;line-height:1.5;font-size:11.5px}.pie{margin-top:14px;font-size:9px;color:#666}
+ .pago{margin-top:18px;line-height:1.5;font-size:11.5px;white-space:nowrap}.pie{margin-top:14px;font-size:9px;color:#666}
  .marca{position:fixed;top:40%;left:0;right:0;text-align:center;font:900 70px Arial;color:rgba(200,0,0,.13);transform:rotate(-25deg)}
  @media print{.marca{position:fixed}}
 </style></head><body><div class="hoja">${borrador ? `<div class="marca">BORRADOR</div>` : ""}
  <div class="cab"><div class="emisor amar"><h1>${esc(em.nombre || "")}</h1>${em.nombre_comercial ? `<div class="com">${esc(String(em.nombre_comercial).toUpperCase())}</div>` : ""}
    ${esc(em.direccion || "")}<br>${esc([em.ciudad, em.cp].filter(Boolean).join(", "))}${em.provincia && em.provincia !== em.ciudad ? " " + esc(em.provincia) : ""}<br>${esc(em.telefono || "")}<br>NIF: ${esc(em.nif || "")}</div>
   ${em.logo ? `<div class="logo amar"><img src="${logos[em.logo] || location.origin + esc(em.logo)}" alt=""></div>` : "<div></div>"}</div>
- ${conQR ? `<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:8px"><div style="text-align:right;font-size:10.5px;font-weight:700">${em.verifactu_activo ? "Factura verificable en la sede electrónica de la AEAT<br>VERI*FACTU" : ""}</div><div id="qr" style="width:35mm;height:35mm">${svgQR(urlQR)}</div></div>` : ""}
+ ${conQR && em.qr_posicion === "arriba" ? bloqueQR : ""}
  <div class="bloque2"><div class="cliente amar"><b>CLIENTE :</b>Nombre: ${esc(f.cliente || "")}<br>Dirección: ${esc(f.cliente_direccion || "")}<br>Ciudad: ${esc(f.cliente_ciudad || "")}<br>Provincia: ${esc(f.cliente_provincia || "")}<br>C.P.: ${esc(f.cliente_cp || "")}<br>NIF: ${esc(f.cliente_nif || "")}</div>
   <div><div class="num amar">${proforma ? "PROFORMA" + (f.proforma_ref ? " Nº " + esc(f.proforma_ref) : "") : "Nº DE FACTURA: " + (borrador ? "(se asigna al emitir)" : esc(f.numero))}</div><div class="fact ${rect || proforma ? "r" : ""}">${proforma ? "FACTURA PROFORMA" : rect ? "FACTURA RECTIFICATIVA" : "FACTURA"}</div>
    <div class="num amar">${proforma ? "Fecha" : "Fecha Factura"}: ${fDMA(f.fecha)}</div>${f.vencimiento && f.vencimiento !== f.fecha ? `<div class="num amar" style="margin-top:4px;font-weight:400">Vencimiento: ${fDMA(f.vencimiento)}</div>` : ""}</div></div>
@@ -67,7 +69,7 @@
   <tbody>${ls.map(fila).join("")}<tr><td colspan="${conPct ? 4 : 3}"><b>SUBTOTAL</b></td><td class="n"><b>${e2(base)}</b></td></tr></tbody></table>
  <table class="tot" style="width:62%;margin-left:38%"><tr><td class="et"><b>B. IMPONIBLE</b><br>${irpfP ? `IRPF (${pct(irpfP).replace(" %", "%")})<br>` : ""}IVA (${pct(ivaP).replace(" %", "%")})</td><td class="n" style="width:34%">${e2(base)}<br>${irpfP ? e2(irpf) + "<br>" : ""}${e2(iva)}</td></tr>
   <tr class="pagar"><td class="et">TOTAL A PAGAR</td><td class="n">${e2(total)}</td></tr></table>
- <div class="pago"><b>DETALLES DEL PAGO</b><br>Forma de pago: ${esc(f.forma_pago || em.forma_pago || "Transferencia")}${em.iban ? `<br>Numero de Cuenta: ${esc(em.iban)}` : ""}</div>
+ <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div class="pago"><b>DETALLES DEL PAGO</b><br>Forma de pago: ${esc(f.forma_pago || em.forma_pago || "Transferencia")}${em.iban ? `<br>Numero de Cuenta: ${esc(em.iban)}` : ""}</div>${conQR && em.qr_posicion !== "arriba" ? bloqueQR : ""}</div>
  ${proforma ? `<div class="pie" style="font-size:10.5px;color:#333;margin-top:16px"><b>Documento sin validez fiscal.</b> Esta factura proforma no es una factura: no sirve para el pago ni para deducir el IVA. La factura definitiva se emitirá con su número correspondiente.</div>` : ""}
  ${f.hash && !borrador && !proforma ? `<div class="pie">Huella de la factura: ${esc(f.hash.slice(0, 16))}…</div>` : ""}
 </div><script>window.onload=()=>setTimeout(()=>window.print(),400)</script></body></html>`;

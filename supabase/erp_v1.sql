@@ -25,6 +25,7 @@ create table if not exists public.erp_emisor (
   iva_pct numeric default 21,
   verifactu_activo boolean not null default false,  -- apagado: con false no se envía nada ni sale QR en la factura
   qr_activo boolean not null default false,          -- QR y leyenda «VERI*FACTU» en la factura (cuando sea obligatorio)
+  qr_posicion text not null default 'abajo' check (qr_posicion in ('abajo', 'arriba')),  -- abajo a la derecha, junto a los datos de pago
   qr_url text,                                       -- URL del servicio de cotejo de la AEAT (pendiente de confirmar con su documento técnico)
   sif_nombre text default 'CRM CDV by JCerezo',      -- identificación del sistema informático de facturación
   sif_id text default 'CD',
