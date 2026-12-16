@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const ESTADOS = ["Pendiente", "En curso", "Esperando respuesta", "Esperando documentación", "En revisión", "Finalizada", "Descartada"];
-  const TIPOS = ["Fabricante", "Proveedor", "Distribuidor", "Socio", "Colaborador", "Organismo / institución", "Cliente", "Otro"];
+  const TIPOS = ["Fabricante", "Proveedor", "Distribuidor", "Equipo comercial", "Negociación", "Socio", "Colaborador", "Organismo / institución", "Cliente", "Otro"];
   // En la demo no aparecen las empresas de Javier: una sola empresa ficticia y sin filtro de empresa
   const DEMO = !!window.CDV_DEMO, EMPRESAS = DEMO ? ["Empresa Demo"] : ["CDV by JCerezo", "INDUVEC"];
   let rels = null, act = [], cargando = false, filtroEmp = "todas", buscar = "";
@@ -28,14 +28,14 @@
   </div>`;
   
   window.vRelaciones = function () {
-    if (rels === null) { cargar(); return `<div class="cabecera"><div><h2>Relaciones</h2><div class="sub">Cargando…</div></div></div>`; }
+    if (rels === null) { cargar(); return `<div class="cabecera"><div><h2>Gestiones</h2><div class="sub">Cargando…</div></div></div>`; }
     const q = buscar.toLowerCase();
     const ls = rels.filter(r => (filtroEmp === "todas" || r.empresa === filtroEmp) && (!q || (r.nombre + " " + (r.persona || "") + " " + r.tipo).toLowerCase().includes(q)));
     const hoyN = ls.filter(r => !["Finalizada", "Descartada"].includes(r.estado) && r.proximo_paso_fecha && difDias(r.proximo_paso_fecha) <= 0).length;
-    return `<div class="cabecera"><div><h2>Relaciones</h2><div class="sub">Proveedores, fabricantes, socios y colaboradores · no cuentan como ventas${hoyN ? ` · <b style="color:var(--aviso)">${hoyN} para hoy o atrasadas</b>` : ""}</div></div>
+    return `<div class="cabecera"><div><h2>Gestiones</h2><div class="sub">Fabricantes, proveedores, equipo comercial, socios y negociaciones · no son ventas: los posibles clientes van al Pipeline${hoyN ? ` · <b style="color:var(--aviso)">${hoyN} para hoy o atrasadas</b>` : ""}</div></div>
       <div class="filtros">${DEMO ? "" : ["todas", ...EMPRESAS].map(e => `<button class="chip" data-rel-emp="${e}" aria-pressed="${filtroEmp === e}">${e === "todas" ? "Todas" : esc(e)}</button>`).join("")}
       <input class="entrada buscar" id="rel-buscar" type="search" placeholder="Buscar" value="${esc(buscar)}" style="max-width:200px">
-      ${esLector() ? "" : `<button class="btn btn-oro" data-rel-nueva>+ Nueva relación</button>`}</div></div>
+      ${esLector() ? "" : `<button class="btn btn-oro" data-rel-nueva>+ Nueva gestión</button>`}</div></div>
       <div class="kanban-scroll"><div class="kanban">${ESTADOS.map(e => { const g = ls.filter(r => r.estado === e).sort((a, b) => (a.proximo_paso_fecha || "9").localeCompare(b.proximo_paso_fecha || "9"));
         return `<section class="columna ${["Finalizada", "Descartada"].includes(e) ? "cerrada" : ""}" data-rel-estado="${e}"><div class="col-cab"><div class="col-tit"><h3>${e}</h3><span class="cnt">${g.length}</span></div></div><div class="tarjetas">${g.length ? g.map(tarjeta).join("") : `<div class="vacia">—</div>`}</div></section>`; }).join("")}</div></div>`;
   };
@@ -44,7 +44,7 @@
     r = r || {empresa: EMPRESAS[0], tipo: "Proveedor", estado: "Pendiente"};
     const op = (arr, v) => arr.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
     const his = r.id ? act.filter(a => a.relacion_id === r.id) : [];
-    return `<h3 style="margin-top:0">${r.id ? esc(r.nombre) : "Nueva relación"}</h3>
+    return `<h3 style="margin-top:0">${r.id ? esc(r.nombre) : "Nueva gestión"}</h3>
       <div class="rejilla-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="campo"><label for="r-nombre">Nombre / entidad</label><input id="r-nombre" required value="${esc(r.nombre || "")}"></div>
         <div class="campo"><label for="r-tipo">Tipo</label><select id="r-tipo">${op(TIPOS, r.tipo)}</select></div>
@@ -60,7 +60,7 @@
         <div class="campo"><label for="r-paso">Próximo paso</label><input id="r-paso" value="${esc(r.proximo_paso || "")}" placeholder="Ej.: Insistir por correo"></div>
         <div class="campo"><label for="r-fecha">Fecha del próximo paso</label><input id="r-fecha" type="date" value="${r.proximo_paso_fecha || ""}"></div>
       </div>
-      <div class="campo"><label for="r-desc">Descripción de la relación</label><textarea id="r-desc" rows="2">${esc(r.descripcion || "")}</textarea></div>
+      <div class="campo"><label for="r-desc">Descripción</label><textarea id="r-desc" rows="2">${esc(r.descripcion || "")}</textarea></div>
       ${r.id ? `<div class="campo"><label for="r-nota">Añadir al historial (gestión, correo, llamada…)</label><input id="r-nota" placeholder="Ej.: Enviado catálogo por correo"></div>
       <div class="etiq" style="margin:8px 0 4px">Historial</div><ul class="lista" style="max-height:180px;overflow:auto">${his.map(a => `<li><small style="color:var(--texto3)">${fF(a.fecha)}</small> ${esc(a.texto)}</li>`).join("") || "<li>Sin movimientos.</li>"}</ul>` : ""}`;
   }
@@ -83,7 +83,7 @@
     } else {
       fila.responsable = yo.id;
       const {data, error} = await sb.from("crm_relaciones").insert(fila).select().single(); if (error) return "No se pudo crear: " + error.message;
-      id = data.id; notas.push("Relación creada");
+      id = data.id; notas.push("Gestión creada");
     }
     if (notas.length) await sb.from("crm_relaciones_act").insert(notas.map(texto => ({relacion_id: id, autor_id: yo.id, tipo: "nota", texto})));
     rels = null; aviso("Guardado");
