@@ -177,6 +177,28 @@
       const fn = ruta.slice(4);
       if (fn === "crm_equipo") return json(tabla("crm_perfiles").filter(p => p.activo).map(p => ({id: p.id, nombre: p.nombre, rol: p.rol})));
       if (fn === "crm_es_director") return json(yo.rol === "director");
+      if (fn === "erp_emitir_factura") { // misma lógica que la función de la base real (supabase/erp_v1.sql), en memoria
+        if (yo.rol !== "director") return errPG("Solo la dirección puede emitir facturas.", "P0001", 400);
+        const p = ((await cuerpoDe(init, req)) || {}).p || {}, e = tabla("erp_emisor")[0], fs = tabla("facturas");
+        const tipo = p.tipo || "otra", fecha = p.fecha || new Date().toISOString().slice(0, 10);
+        if (!String(p.cliente || "").trim()) return errPG("Falta el cliente.", "P0001", 400);
+        if (tipo === "rectificativa" && !fs.some(f => +f.id === +p.rectifica_id)) return errPG("Una rectificativa tiene que indicar qué factura rectifica.", "P0001", 400);
+        const lineas = (p.lineas || []).map(l => l.tipo === "titulo" ? {tipo: "titulo", descripcion: l.descripcion} : {...l, tipo: "linea", cantidad: +l.cantidad || 1, total: r2((+l.cantidad || 1) * (l.pct === "" || l.pct == null ? +l.base || 0 : (+l.base || 0) * +l.pct / 100))});
+        const base = r2(lineas.filter(l => l.tipo === "linea").reduce((s, l) => s + l.total, 0));
+        if (!lineas.some(l => l.tipo === "linea")) return errPG("La factura no tiene líneas.", "P0001", 400);
+        if (tipo !== "rectificativa" && base <= 0) return errPG("Una factura ordinaria no puede ser 0 ni negativa: usa una rectificativa.", "P0001", 400);
+        const pref = tipo === "rectificativa" ? "R-" + fecha.slice(0, 4) + "/" : fecha.slice(0, 4) + "/" + fecha.slice(5, 7) + "-";
+        const enSerie = fs.filter(f => String(f.numero || "").startsWith(pref) && /^\d+$/.test(String(f.numero).slice(pref.length)));
+        if (enSerie.some(f => f.fecha > fecha)) return errPG("La fecha es anterior a la última factura de la serie. Las facturas de una serie van en orden.", "P0001", 400);
+        const n = Math.max(0, ...enSerie.map(f => +String(f.numero).slice(pref.length))) + 1;
+        const ant = fs.filter(f => f.emitida_erp).slice(-1)[0];
+        const f = completar("facturas", {numero: pref + n, fecha, cliente: p.cliente, cuenta: p.cuenta || "Empresa Demo", concepto: p.concepto || null, tipo, base, irpf_pct: +p.irpf_pct || 0, iva_pct: p.iva_pct ?? 21,
+          estado: "emitida", notas: p.notas || null, venta_ids: p.venta_ids || [], rectifica_id: p.rectifica_id || null, emitida_erp: true, emitida_en: new Date().toISOString(), lineas,
+          descripcion: p.descripcion || null, peticionario: p.peticionario || null, cliente_nif: p.cliente_nif || null, cliente_direccion: p.cliente_direccion || null, cliente_cp: p.cliente_cp || null,
+          cliente_ciudad: p.cliente_ciudad || null, cliente_provincia: p.cliente_provincia || null, vencimiento: p.vencimiento || fecha, forma_pago: p.forma_pago || e.forma_pago, emisor: {...e},
+          hash: "demo" + Date.now().toString(16), hash_anterior: ant ? ant.hash : null});
+        fs.push(f); guardaDB(); return json(f);
+      }
       return json(null);
     }
     const t = ruta;

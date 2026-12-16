@@ -222,5 +222,8 @@ window.CDV_DEMO_DATOS = function () {
   });
 
   return {tareas, eventos, notas, registros, fin_personal, fin_familiar, crm_perfiles, crm_proyectos, crm_miembros, crm_productos, crm_catalogo, crm_catalogo_neta, crm_leads, crm_actividad, crm_presupuestos, crm_compras, ventas, crm_reuniones,
-    crm_objetivos, crm_plantillas, gastos, gastos_recurrentes: [], impuestos: [], facturas, crm_documentos: [], crm_pedidos_web: []};
+    crm_objetivos, crm_plantillas, gastos, gastos_recurrentes: [], impuestos: [], facturas, crm_documentos: [], crm_pedidos_web: [],
+    // ERP: datos fiscales inventados de la empresa de la demo
+    erp_emisor: [{id: 1, nombre: "Empresa Demo S.L.", nombre_comercial: "Empresa Demo", direccion: "Calle del Ejemplo 1, 2.º", cp: "28000", ciudad: "Madrid", provincia: "Madrid",
+      telefono: "600 000 000", nif: "B00000000", forma_pago: "Transferencia", iban: "ES00 0000 0000 0000 0000 0000", irpf_pct: 0, iva_pct: 21, verifactu_activo: false}]};
 };
