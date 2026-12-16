@@ -32,7 +32,7 @@ s = s.slice(0, i) + `
 <meta name="robots" content="noindex">
 <script>/* DEMO de la Agenda: copia generada por scripts/build-demo-agenda.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "agenda"); } } catch (e) {}
-document.write('<script src="/demo/acceso.js?v=2"><\\/script><script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=4"><\\/script>');</script>` + s.slice(i);
+document.write('<script src="/demo/acceso.js?v=3"><\\/script><script src="/demo/datos.js?v=4"><\\/script><script src="/demo/demo.js?v=5"><\\/script>');</script>` + s.slice(i);
 cambia("sin manifiesto de la app", '<link rel="manifest" href="/manifest.json">', "");
 cambia("sin service worker", "navigator.serviceWorker.register('/sw.js')", "Promise.resolve()");
 cambia("título", "<title>Agenda Central · CDV by JCerezo</title>", "<title>Demo · Agenda · CDV by JCerezo</title>");
@@ -41,9 +41,7 @@ cambia("título", "<title>Agenda Central · CDV by JCerezo</title>", "<title>Dem
 cambia("agenda de usuario", "const esDir = perfil.rol === 'director';", "const esDir = false; // demo");
 cambia("papel visible", "document.getElementById('userRol').textContent = esDir ? '👑 Director' :", "document.getElementById('userRol').textContent = perfil.rol === 'director' ? '👑 Directora comercial' : esDir ? '👑 Director' :");
 cambia("pestañas de la demo", "DEFAULT_PERMISOS.comercial = ['hoy','tareas','proyectos','calendario','notas','tiempo','finanzas','comisiones','ajustes'];",
-  "DEFAULT_PERMISOS.comercial = ['hoy','tareas','proyectos','calendario','notas','tiempo','finanzas'];");
-
-cambia("finanzas: pintar lo personal al entrar", "  if(id==='ajustes') {", "  if(id==='finanzas') { try { navFin('personal', document.querySelector('#section-finanzas .vista-btn')); } catch(e) {} }\n  if(id==='ajustes') {");
+  "DEFAULT_PERMISOS.comercial = ['hoy','tareas','proyectos','calendario','notas','tiempo']; // sin finanzas personales (16-12-2026)");
 
 cambia("botón del CRM → CRM de la demo", "onclick=\"location.href='/crm/'\"", "onclick=\"location.href='/demo/crm/'\"");
 cambia("reuniones del CRM → CRM de la demo", "window.open('/crm/','_blank')", "location.href='/demo/crm/'");

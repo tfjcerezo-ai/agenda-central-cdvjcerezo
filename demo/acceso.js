@@ -55,6 +55,28 @@
   };
   const post = (o) => fetchReal(FN, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify(o), keepalive: true}).then(r => r.json());
 
+  // «Quiero esto para mi empresa»: WhatsApp o correo a Javier; queda apuntado en la visita (pantalla «Pulsó Quiero esto»)
+  window.CDV_QUIERO = function () {
+    const emp = get(K_EMPRESA), txt = "Hola Javier, he visto la demo del Sistema de Dirección Comercial y lo quiero para mi empresa" + (emp ? " (" + emp + ")" : "") + ". ¿Hablamos?";
+    try { window.CDV_DEMO_MARCA && window.CDV_DEMO_MARCA("Pulsó Quiero esto"); } catch (e) {}
+    let m = document.getElementById("demo-quiero"); if (m) m.remove();
+    m = document.createElement("div"); m.id = "demo-quiero";
+    m.innerHTML = `<style>#demo-quiero{position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;font-family:Montserrat,Arial,sans-serif}
+      #demo-quiero .c{background:#17140F;border:1px solid #C9A24B;border-radius:16px;padding:26px;max-width:420px;width:100%;color:#F3ECDD;text-align:center}
+      #demo-quiero h3{font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;margin:0 0 8px;color:#E6C877;font-weight:600}
+      #demo-quiero p{color:#CFC6B4;font-size:15px;line-height:1.5;margin:0 0 18px}
+      #demo-quiero a,#demo-quiero button{display:block;text-decoration:none;border-radius:30px;padding:12px;margin:8px 0;font:700 15px Montserrat,Arial,sans-serif;cursor:pointer;border:0}
+      #demo-quiero a.wa{background:#C9A24B;color:#14110C}#demo-quiero a.co{background:#F6F1E7;color:#14110C}#demo-quiero button{background:none;color:#BDB29B;font-weight:500;width:100%}</style>
+      <div class="c" role="dialog" aria-modal="true" aria-label="Quiero esto para mi empresa"><h3>Hablemos de tu empresa</h3>
+      <p>Te contamos cómo quedaría con tus etapas, tus productos y tu equipo, y qué cuesta en tu caso.</p>
+      <a class="wa" target="_blank" rel="noopener" href="https://wa.me/34670865667?text=${encodeURIComponent(txt)}">Escribir por WhatsApp</a>
+      <a class="co" href="mailto:javier@cdvbyjcerezo.com?subject=${encodeURIComponent("Quiero el Sistema de Dirección Comercial" + (emp ? " · " + emp : ""))}&body=${encodeURIComponent(txt)}">Enviar un correo</a>
+      <button type="button">Seguir probando la demo</button></div>`;
+    m.querySelector("button").onclick = () => m.remove();
+    m.onclick = (e) => { if (e.target === m) m.remove(); };
+    document.body.appendChild(m);
+  };
+
   if (!token) { bloquear("sin"); return; }
 
   // 3) Seguimiento: tiempo con la demo a la vista y pantallas
@@ -74,6 +96,8 @@
     segundos = Math.max(0, segundos - s); vistas = new Set();
     post(cuerpo).catch(() => {});
   };
+
+  window.CDV_DEMO_MARCA = (t) => { vistas.add(String(t)); enviar(); };
 
   post({accion: "validar", token}).then(r => {
     if (!r || !r.ok) { try { SS.removeItem(K_TOKEN); } catch (e) {} return bloquear(r && r.motivo || "no_existe"); }

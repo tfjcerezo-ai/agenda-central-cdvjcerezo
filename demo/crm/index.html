@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex">
 <script>/* DEMO del CRM: copia generada por scripts/build-demo-crm.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "crm"); } } catch (e) {}
-document.write('<script src="/demo/acceso.js?v=2"><\/script><script src="/demo/datos.js?v=4"><\/script><script src="/demo/demo.js?v=4"><\/script>');</script>
+document.write('<script src="/demo/acceso.js?v=3"><\/script><script src="/demo/datos.js?v=4"><\/script><script src="/demo/demo.js?v=5"><\/script>');</script>
 <script>if(location.protocol==="http:"&&location.hostname!=="localhost")location.replace("https://"+location.host+location.pathname+location.search+location.hash);</script>
 
 <meta charset="utf-8">
@@ -3320,8 +3320,11 @@ function editarVenta(id) {
     const py = proyectos.find(x => x.id === proyDeVenta(v)), pr = prodDeVenta(v), src = pr || py;
     if (!src) { $("#ve-info").textContent = "No encuentro los porcentajes de este proyecto."; return; }
     const imp = +$("#ve-importe").value || 0;
-    $("#ve-cdv").value = r2(imp * (+src.com_cdv || 0) / 100); $("#ve-ccl").value = r2(imp * (+src.com_closer || 0) / 100); $("#ve-cst").value = r2(imp * (+src.com_setter || 0) / 100);
-    $("#ve-info").textContent = `Aplicado: CDV by JCerezo ${+src.com_cdv || 0} %, closer ${+src.com_closer || 0} %, setter ${+src.com_setter || 0} % sobre ${eur(imp)}${mensual ? " por cuota" : ""}.`;
+    // ÁREA 04, Consultoría y Dirección comercial: el closer cobra solo la venta; en cuotas, 0 % closer y el resto a CDV by JCerezo (Javier, 15-12-2026)
+    const pid = (py && py.id) || (pr && pr.proyecto_id) || "", soloAlta = mensual && (/^area04/.test(pid) || pid === "consultoria" || pid === "direccion-comercial");
+    const pCdv = (+src.com_cdv || 0) + (soloAlta ? (+src.com_closer || 0) : 0), pCl = soloAlta ? 0 : (+src.com_closer || 0);
+    $("#ve-cdv").value = r2(imp * pCdv / 100); $("#ve-ccl").value = r2(imp * pCl / 100); $("#ve-cst").value = r2(imp * (+src.com_setter || 0) / 100);
+    $("#ve-info").textContent = `Aplicado: CDV by JCerezo ${pCdv} %, closer ${pCl} %, setter ${+src.com_setter || 0} % sobre ${eur(imp)}${mensual ? " por cuota" : ""}.${soloAlta ? " En cuotas el closer no cobra: solo cobra la venta (alta)." : ""}`;
   };
   if (mensual) { const n = cuotasDevengadas(v); $("#ve-info").textContent = n ? `Cuotas vencidas hasta hoy: ${n}.` : "Todavía no ha vencido ninguna cuota: por eso la comisión sale a 0 en la lista hasta la fecha de la primera cuota."; }
 }

@@ -270,7 +270,7 @@
     const d = document.createElement("div"); d.id = "demo-barra";
     d.innerHTML = `<b>DEMO</b><span>Empresa ficticia · los datos son inventados y no se guarda nada</span>
       <label>Ver como <select id="demo-rol"><option value="director">Directora comercial</option><option value="closer">Closer</option><option value="setter">Setter</option></select></label>
-      <button id="demo-reset" type="button">Reiniciar datos</button><button id="demo-salir" type="button">Salir</button>`;
+      <button id="demo-quiero-b" type="button" style="background:#14110C;color:#E6C877">Quiero esto para mi empresa</button><button id="demo-reset" type="button">Reiniciar datos</button><button id="demo-salir" type="button">Salir</button>`;
     document.body.prepend(d);
     const ajusta = () => document.body.style.setProperty("padding-top", d.offsetHeight + "px", "important");
     ajusta(); addEventListener("resize", ajusta);
@@ -278,6 +278,7 @@
     sel.onchange = () => { SS.setItem("cdv_demo", sel.value); location.reload(); };
     d.querySelector("#demo-reset").onclick = () => { if (confirm("¿Volver a los datos de ejemplo del principio?")) { SS.removeItem(DB_KEY); location.reload(); } };
     d.querySelector("#demo-salir").onclick = salir;
+    d.querySelector("#demo-quiero-b").onclick = () => window.CDV_QUIERO && window.CDV_QUIERO();
     // Qué producto se está enseñando: completo (CRM + Agenda), solo CRM o solo Agenda
     const MODO = SS.getItem("cdv_demo_modo") || "crm", enCRM = location.pathname.startsWith("/demo/crm");
     if (enCRM) document.querySelectorAll(".ir-agenda").forEach(b => { if (MODO === "completo") b.onclick = () => { location.href = "/demo/agenda/"; }; else b.style.display = "none"; });
