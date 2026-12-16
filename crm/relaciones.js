@@ -3,7 +3,7 @@
    Solo director (y lector, en solo lectura). Tablas: crm_relaciones y crm_relaciones_act. */
 (function () {
   "use strict";
-  const ESTADOS = ["Pendiente", "En curso", "Esperando respuesta", "Esperando documentación", "En revisión", "Finalizada", "Descartada"];
+  const ESTADOS = ["Pendiente", "Llamar a", "En curso", "Esperando respuesta", "Esperando documentación", "En revisión", "Finalizada", "Descartada"];
   const TIPOS = ["Fabricante", "Proveedor", "Distribuidor", "Equipo comercial", "Negociación", "Socio", "Colaborador", "Organismo / institución", "Cliente", "Otro"];
   // En la demo no aparecen las empresas de Javier: una sola empresa ficticia y sin filtro de empresa
   const DEMO = !!window.CDV_DEMO, EMPRESAS = DEMO ? ["Empresa Demo"] : ["CDV by JCerezo", "INDUVEC"];
