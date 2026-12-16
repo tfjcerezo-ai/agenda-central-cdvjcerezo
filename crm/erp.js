@@ -18,6 +18,8 @@
   const totLinea = (l) => r2((+l.cantidad || 1) * (l.pct === "" || l.pct == null ? +l.base || 0 : (+l.base || 0) * +l.pct / 100));
   const TIPOS = {liquidacion: "Liquidación de comisiones", otra: "Servicios / venta", a_cuenta: "A cuenta"};
 
+  // QR con la librería local (crm/lib/qrcode.js, licencia MIT), nivel de corrección M
+  const svgQR = (url) => { try { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({cellSize: 4, margin: 0, scalable: true}).replace("<svg ", '<svg width="100%" height="100%" '); } catch (e) { return "QR no disponible"; } };
   /* ---------- Factura imprimible (mismo formato que el modelo de Excel de Javier) ---------- */
   function htmlFactura(f, modo) {
     const borrador = modo === true || modo === "borrador", proforma = modo === "proforma";
@@ -29,6 +31,10 @@
     const fila = (l) => l.tipo === "titulo"
       ? `<tr class="tit"><td></td><td colspan="${conPct ? 4 : 3}">${esc(l.descripcion)}</td></tr>`
       : `<tr><td class="c">${esc(String(+l.cantidad || 1).replace(".", ","))}</td><td>${esc(l.descripcion)}</td><td class="n">${e2(l.base)}</td>${conPct ? `<td class="c">${l.pct == null || l.pct === "" ? "" : pct(l.pct)}</td>` : ""}<td class="n">${e2(l.total != null ? l.total : totLinea(l))}</td></tr>`;
+    // VERI*FACTU (art. 20 y 21 Orden HAC/1177/2024): QR de 30-40 mm, corrección de errores M, URL de cotejo de la AEAT; y la leyenda si el sistema remite a la AEAT.
+    // Solo sale cuando se active en los datos del emisor (qr_activo y qr_url confirmada con el documento técnico de la AEAT).
+    const conQR = !borrador && !proforma && em.qr_activo && em.qr_url && f.numero;
+    const urlQR = conQR ? `${em.qr_url}${em.qr_url.includes("?") ? "&" : "?"}nif=${encodeURIComponent(String(em.nif || "").trim())}&numserie=${encodeURIComponent(f.numero)}&fecha=${fDMA(f.fecha).replace(/\//g, "-")}&importe=${r2(base + iva).toFixed(2)}` : "";
     const titulo = f.tipo === "liquidacion" ? "LIQUIDACIÓN DE COMISIONES " + String(f.cliente || "").toUpperCase().replace(/\s*S\.?L\.?U?\.?$/, "") : (f.concepto || "DETALLE");
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${proforma ? "Factura proforma" : borrador ? "Borrador" : "Factura " + esc(f.numero)} · ${esc(f.cliente)}</title>
 <style>
@@ -49,6 +55,7 @@
  <div class="cab"><div class="emisor amar"><h1>${esc(em.nombre || "")}</h1>${em.nombre_comercial ? `<div class="com">${esc(String(em.nombre_comercial).toUpperCase())}</div>` : ""}
    ${esc(em.direccion || "")}<br>${esc([em.ciudad, em.cp].filter(Boolean).join(", "))}${em.provincia && em.provincia !== em.ciudad ? " " + esc(em.provincia) : ""}<br>${esc(em.telefono || "")}<br>NIF: ${esc(em.nif || "")}</div>
   ${em.logo ? `<div class="logo amar"><img src="${logos[em.logo] || location.origin + esc(em.logo)}" alt=""></div>` : "<div></div>"}</div>
+ ${conQR ? `<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:8px"><div style="text-align:right;font-size:10.5px;font-weight:700">${em.verifactu_activo ? "Factura verificable en la sede electrónica de la AEAT<br>VERI*FACTU" : ""}</div><div id="qr" style="width:35mm;height:35mm">${svgQR(urlQR)}</div></div>` : ""}
  <div class="bloque2"><div class="cliente amar"><b>CLIENTE :</b>Nombre: ${esc(f.cliente || "")}<br>Dirección: ${esc(f.cliente_direccion || "")}<br>Ciudad: ${esc(f.cliente_ciudad || "")}<br>Provincia: ${esc(f.cliente_provincia || "")}<br>C.P.: ${esc(f.cliente_cp || "")}<br>NIF: ${esc(f.cliente_nif || "")}</div>
   <div><div class="num amar">${proforma ? "PROFORMA" + (f.proforma_ref ? " Nº " + esc(f.proforma_ref) : "") : "Nº DE FACTURA: " + (borrador ? "(se asigna al emitir)" : esc(f.numero))}</div><div class="fact ${rect || proforma ? "r" : ""}">${proforma ? "FACTURA PROFORMA" : rect ? "FACTURA RECTIFICATIVA" : "FACTURA"}</div>
    <div class="num amar">${proforma ? "Fecha" : "Fecha Factura"}: ${fDMA(f.fecha)}</div>${f.vencimiento && f.vencimiento !== f.fecha ? `<div class="num amar" style="margin-top:4px;font-weight:400">Vencimiento: ${fDMA(f.vencimiento)}</div>` : ""}</div></div>
@@ -63,7 +70,7 @@
  <div class="pago"><b>DETALLES DEL PAGO</b><br>Forma de pago: ${esc(f.forma_pago || em.forma_pago || "Transferencia")}${em.iban ? `<br>Numero de Cuenta: ${esc(em.iban)}` : ""}</div>
  ${proforma ? `<div class="pie" style="font-size:10.5px;color:#333;margin-top:16px"><b>Documento sin validez fiscal.</b> Esta factura proforma no es una factura: no sirve para el pago ni para deducir el IVA. La factura definitiva se emitirá con su número correspondiente.</div>` : ""}
  ${f.hash && !borrador && !proforma ? `<div class="pie">Huella de la factura: ${esc(f.hash.slice(0, 16))}…</div>` : ""}
-</div><script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`;
+</div><script>window.onload=()=>setTimeout(()=>window.print(),400)</script></body></html>`;
   }
   // El logo va dentro de la factura (no depende de la conexión al imprimir)
   const logos = {};
@@ -126,6 +133,9 @@
         <div class="campo"><label for="ef-iva">IVA %</label><input id="ef-iva" type="number" step="0.01" min="0" value="${c.iva_pct != null ? c.iva_pct : em.iva_pct}"></div>
         <div class="campo"><label for="ef-venc">Vencimiento</label><input id="ef-venc" type="date" value="${c.vencimiento && c.vencimiento >= fechaISO(new Date()) ? c.vencimiento : fechaISO(new Date())}"></div>
         <div class="campo"><label for="ef-pago">Forma de pago</label><input id="ef-pago" value="${esc(em.forma_pago || "Transferencia")}"></div>
+        ${rect ? `<div class="campo" style="grid-column:1/-1"><label for="ef-tvf">Tipo de rectificativa (para el registro VERI*FACTU)</label><select id="ef-tvf">
+          <option value="R1">R1 · Error fundado en derecho y art. 80 Uno, Dos y Seis de la Ley del IVA</option><option value="R2">R2 · Concurso de acreedores (art. 80 Tres)</option>
+          <option value="R3">R3 · Créditos incobrables (art. 80 Cuatro)</option><option value="R4" selected>R4 · Resto de casos (errores, descuentos, devoluciones…)</option></select></div>` : ""}
         <div class="campo" style="grid-column:1/-1"><label for="ef-notas">${rect ? "Motivo de la rectificación *" : "Notas internas (no salen en la factura)"}</label><input id="ef-notas" ${rect ? "required" : ""} value="${esc(borr ? c.notas || "" : "")}"></div>
       </div>
       <p class="nota-ejemplo" id="ef-total" style="font-size:14px"></p>
@@ -163,7 +173,7 @@
         descripcion: $("#ef-desc").value.trim(), peticionario: $("#ef-pet").value.trim(), concepto: $("#ef-concepto").value.trim(),
         lineas: lineas.filter(l => l.tipo === "titulo" ? String(l.descripcion || "").trim() : true).map(l => l.tipo === "titulo" ? {tipo: "titulo", descripcion: l.descripcion} : {tipo: "linea", cantidad: +l.cantidad || 1, descripcion: String(l.descripcion || "").trim(), base: +l.base || 0, pct: l.pct === "" || l.pct == null ? "" : +l.pct}),
         irpf_pct: +$("#ef-irpf").value || 0, iva_pct: +$("#ef-iva").value || 0, vencimiento: $("#ef-venc").value || null, forma_pago: $("#ef-pago").value.trim(),
-        notas: $("#ef-notas").value.trim(), venta_ids: ventaIds, rectifica_id: rect ? rect.id : null};
+        notas: $("#ef-notas").value.trim(), venta_ids: ventaIds, rectifica_id: rect ? rect.id : null, tipo_verifactu: rect && $("#ef-tvf") ? $("#ef-tvf").value : null};
     }
     function totales(p) { const base = r2(p.lineas.filter(l => l.tipo !== "titulo").reduce((s, l) => s + totLinea(l), 0)); const iva = r2(base * p.iva_pct / 100), irpf = r2(base * p.irpf_pct / 100); return {base, iva, irpf, total: r2(base + iva - irpf)}; }
     function calc() { const p = datos(), t = totales(p); $("#ef-total").innerHTML = `Base ${eur(t.base)} · IVA ${eur(t.iva)}${t.irpf ? ` · IRPF −${eur(t.irpf)}` : ""} · <b>Total ${eur(t.total)}</b>`; }
@@ -223,6 +233,7 @@
     modal(`<h3>Factura ${esc(f.numero)}${f.tipo === "rectificativa" ? " · rectificativa" : ""}</h3>
       <p style="margin:0 0 10px">${esc(f.cliente)}${f.cliente_nif ? " · " + esc(f.cliente_nif) : ""}<br><small style="color:var(--texto3)">${fF(f.fecha)} · base ${eur(f.base)} · total ${eur(f.total)}${rect ? ` · rectificada por ${esc(rect.numero)}` : ""}</small></p>
       <p class="nota-ejemplo" style="margin-bottom:10px">Emitida desde el ERP: no se puede modificar ni borrar. Solo cambian el cobro y las notas internas.</p>
+      ${f.hash ? `<p style="font-size:12px;color:var(--texto3);margin:0 0 10px">Registro de facturación${f.tipo_verifactu ? " " + esc(f.tipo_verifactu) : ""} · huella ${esc(f.hash.slice(0, 12))}…${f.hash_anterior ? " · encadenada con la anterior" : " · primera de la cadena"} · no enviado a la AEAT (VERI*FACTU apagado)</p>` : ""}
       ${esLector() ? "" : `<div class="rejilla-campos">
         <div class="campo"><label for="vf-estado">Cobro</label><select id="vf-estado"><option value="emitida" ${f.estado === "emitida" ? "selected" : ""}>Pendiente de cobro</option><option value="cobrada" ${f.estado === "cobrada" ? "selected" : ""}>Cobrada</option></select></div>
         <div class="campo"><label for="vf-cobro">Fecha de cobro</label><input id="vf-cobro" type="date" value="${f.fecha_cobro || ""}"></div>

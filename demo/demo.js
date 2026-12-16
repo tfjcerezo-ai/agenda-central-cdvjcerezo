@@ -196,7 +196,10 @@
           estado: "emitida", notas: p.notas || null, venta_ids: p.venta_ids || [], rectifica_id: p.rectifica_id || null, emitida_erp: true, emitida_en: new Date().toISOString(), lineas,
           descripcion: p.descripcion || null, peticionario: p.peticionario || null, cliente_nif: p.cliente_nif || null, cliente_direccion: p.cliente_direccion || null, cliente_cp: p.cliente_cp || null,
           cliente_ciudad: p.cliente_ciudad || null, cliente_provincia: p.cliente_provincia || null, vencimiento: p.vencimiento || fecha, forma_pago: p.forma_pago || e.forma_pago, emisor: {...e},
-          hash: "demo" + Date.now().toString(16), hash_anterior: ant ? ant.hash : null});
+          tipo_verifactu: tipo === "rectificativa" ? (p.tipo_verifactu || "R4") : "F1", hash: null, hash_anterior: ant ? ant.hash : null});
+        { const cuota = r2(base * (f.iva_pct ?? 21) / 100), fh = new Date().toISOString().slice(0, 19) + "+01:00", [aa, mm, dd] = fecha.split("-");
+          const cad = `IDEmisorFactura=${e.nif}&NumSerieFactura=${f.numero}&FechaExpedicionFactura=${dd}-${mm}-${aa}&TipoFactura=${f.tipo_verifactu}&CuotaTotal=${cuota.toFixed(2)}&ImporteTotal=${r2(base + cuota).toFixed(2)}&Huella=${ant && ant.hash || ""}&FechaHoraHusoGenRegistro=${fh}`;
+          const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cad)); f.hash = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase(); }
         fs.push(f); guardaDB(); return json(f);
       }
       return json(null);

@@ -23,7 +23,14 @@ create table if not exists public.erp_emisor (
   iban text,
   irpf_pct numeric default 7,
   iva_pct numeric default 21,
-  verifactu_activo boolean not null default false,  -- apagado hasta que Javier decida
+  verifactu_activo boolean not null default false,  -- apagado: con false no se envía nada ni sale QR en la factura
+  qr_activo boolean not null default false,          -- QR y leyenda «VERI*FACTU» en la factura (cuando sea obligatorio)
+  qr_url text,                                       -- URL del servicio de cotejo de la AEAT (pendiente de confirmar con su documento técnico)
+  sif_nombre text default 'CRM CDV by JCerezo',      -- identificación del sistema informático de facturación
+  sif_id text default 'CD',
+  sif_version text default '1.0',
+  productor_nombre text,
+  productor_nif text,
   actualizado timestamptz not null default now()
 );
 alter table public.erp_emisor enable row level security;
@@ -56,13 +63,14 @@ alter table public.facturas
   add column if not exists emisor jsonb,
   add column if not exists lead_id bigint,
   add column if not exists hash text,
-  add column if not exists hash_anterior text;
+  add column if not exists hash_anterior text,
+  add column if not exists tipo_verifactu text;
 
 -- 3. Protección de las facturas emitidas
 create or replace function public.erp_proteger() returns trigger
 language plpgsql set search_path = public as $$
 -- irpf, iva y total son columnas calculadas: en este punto aún no tienen valor (se recalculan de base e impuestos, que sí se comparan)
-declare libres text[] := array['estado','fecha_cobro','notas','pdf','venta_ids','irpf','iva','total'];
+declare libres text[] := array['estado','fecha_cobro','notas','pdf','venta_ids','irpf','iva','total'];  -- tipo_verifactu no es libre: va en el registro
 begin
   if tg_op = 'DELETE' then
     if old.emitida_erp then raise exception 'La factura % está emitida: no se puede borrar. Para corregirla, emite una rectificativa.', old.numero; end if;
@@ -74,6 +82,7 @@ begin
     end if;
     return new;
   end if;
+  if coalesce(current_setting('erp.emitiendo', true), '') = '1' then return new; end if;  -- la propia emisión guarda la huella
   if old.emitida_erp then
     if (to_jsonb(new) - libres) is distinct from (to_jsonb(old) - libres) then
       raise exception 'La factura % está emitida: no se puede modificar. Para corregirla, emite una rectificativa.', old.numero;
@@ -90,6 +99,80 @@ drop trigger if exists erp_proteger on public.facturas;
 create trigger erp_proteger before insert or update or delete on public.facturas
   for each row execute function public.erp_proteger();
 
+-- 3 bis. Registros de facturación (RD 1007/2023 y Orden HAC/1177/2024): uno por factura emitida (alta) o anulada (anulación).
+--   Huella SHA-256 según el documento técnico de la AEAT, comprobada con sus ejemplos oficiales:
+--   alta:      IDEmisorFactura=…&NumSerieFactura=…&FechaExpedicionFactura=DD-MM-AAAA&TipoFactura=…&CuotaTotal=…&ImporteTotal=…&Huella=<anterior>&FechaHoraHusoGenRegistro=AAAA-MM-DDThh:mm:ss+hh:mm
+--   anulación: IDEmisorFacturaAnulada=…&NumSerieFacturaAnulada=…&FechaExpedicionFacturaAnulada=…&Huella=<anterior>&FechaHoraHusoGenRegistro=…
+--   El primer registro lleva «Huella=» vacío. Resultado en hexadecimal en mayúsculas.
+--   Los registros no se pueden modificar ni borrar. Estado de envío: «no_enviado» mientras VERI*FACTU esté apagado.
+create table if not exists public.erp_registros (
+  id bigserial primary key,
+  tipo_registro text not null check (tipo_registro in ('alta', 'anulacion')),
+  factura_id bigint references public.facturas(id),
+  nif_emisor text not null,
+  nombre_emisor text,
+  num_serie text not null,
+  fecha_expedicion date not null,
+  tipo_factura text,                 -- F1, F2, R1…R5 (solo alta)
+  cuota_total numeric,               -- suma de cuotas de IVA (solo alta)
+  importe_total numeric,             -- base + IVA, sin restar retenciones (solo alta; pendiente de confirmar con la AEAT)
+  anterior_num_serie text, anterior_fecha date, huella_anterior text,
+  fecha_hora_huso text not null,     -- AAAA-MM-DDThh:mm:ss+hh:mm (hora de Madrid)
+  cadena text not null,              -- texto exacto sobre el que se calcula la huella
+  huella text not null,
+  sif jsonb,                         -- sistema informático: nombre, id, versión, productor
+  estado_envio text not null default 'no_enviado',
+  creado timestamptz not null default now()
+);
+alter table public.erp_registros enable row level security;
+drop policy if exists erp_registros_director on public.erp_registros;
+create policy erp_registros_director on public.erp_registros for select using (crm_es_director());
+drop policy if exists lector_lee on public.erp_registros;
+create policy lector_lee on public.erp_registros for select using (crm_es_lector());
+revoke all on public.erp_registros from anon;
+revoke insert, update, delete on public.erp_registros from authenticated;   -- solo las funciones del ERP los crean
+create or replace function public.erp_registros_inmutables() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and (to_jsonb(new) - 'estado_envio') = (to_jsonb(old) - 'estado_envio') then return new; end if;
+  raise exception 'Los registros de facturación no se pueden modificar ni borrar.';
+end $$;
+drop trigger if exists erp_registros_inmutables on public.erp_registros;
+create trigger erp_registros_inmutables before update or delete on public.erp_registros for each row execute function public.erp_registros_inmutables();
+
+-- Importes con punto decimal y 2 decimales, como irán en el XML
+create or replace function public.erp_num(n numeric) returns text language sql immutable as $$ select to_char(round(n, 2), 'FM999999999990.00') $$;
+
+create or replace function public.erp_nuevo_registro(p_tipo text, p_factura public.facturas, e public.erp_emisor) returns public.erp_registros
+language plpgsql security definer set search_path = public, extensions as $$
+declare r public.erp_registros; ant public.erp_registros; v_fh text; v_cad text;
+begin
+  set local timezone = 'Europe/Madrid';
+  v_fh := to_char(clock_timestamp(), 'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM');
+  select * into ant from public.erp_registros where nif_emisor = e.nif order by id desc limit 1;
+  if p_tipo = 'alta' then
+    v_cad := 'IDEmisorFactura=' || trim(e.nif) || '&NumSerieFactura=' || trim(p_factura.numero)
+      || '&FechaExpedicionFactura=' || to_char(p_factura.fecha, 'DD-MM-YYYY') || '&TipoFactura=' || p_factura.tipo_verifactu
+      || '&CuotaTotal=' || erp_num(round(p_factura.base * p_factura.iva_pct / 100, 2))
+      || '&ImporteTotal=' || erp_num(p_factura.base + round(p_factura.base * p_factura.iva_pct / 100, 2))
+      || '&Huella=' || coalesce(ant.huella, '') || '&FechaHoraHusoGenRegistro=' || v_fh;
+  else
+    v_cad := 'IDEmisorFacturaAnulada=' || trim(e.nif) || '&NumSerieFacturaAnulada=' || trim(p_factura.numero)
+      || '&FechaExpedicionFacturaAnulada=' || to_char(p_factura.fecha, 'DD-MM-YYYY')
+      || '&Huella=' || coalesce(ant.huella, '') || '&FechaHoraHusoGenRegistro=' || v_fh;
+  end if;
+  insert into public.erp_registros (tipo_registro, factura_id, nif_emisor, nombre_emisor, num_serie, fecha_expedicion, tipo_factura, cuota_total, importe_total,
+      anterior_num_serie, anterior_fecha, huella_anterior, fecha_hora_huso, cadena, huella, sif)
+    values (p_tipo, p_factura.id, trim(e.nif), e.nombre, p_factura.numero, p_factura.fecha,
+      case when p_tipo = 'alta' then p_factura.tipo_verifactu end,
+      case when p_tipo = 'alta' then round(p_factura.base * p_factura.iva_pct / 100, 2) end,
+      case when p_tipo = 'alta' then p_factura.base + round(p_factura.base * p_factura.iva_pct / 100, 2) end,
+      ant.num_serie, ant.fecha_expedicion, ant.huella, v_fh, v_cad, upper(encode(digest(convert_to(v_cad, 'UTF8'), 'sha256'), 'hex')),
+      jsonb_build_object('nombre', e.sif_nombre, 'id', e.sif_id, 'version', e.sif_version, 'productor', e.productor_nombre, 'productor_nif', e.productor_nif))
+    returning * into r;
+  return r;
+end $$;
+revoke all on function public.erp_nuevo_registro(text, public.facturas, public.erp_emisor) from public, anon, authenticated;
+
 -- 4. Emitir una factura
 create or replace function public.erp_emitir_factura(p jsonb) returns public.facturas
 language plpgsql security definer set search_path = public, extensions as $$
@@ -99,12 +182,13 @@ declare
   v_fecha date := coalesce((p->>'fecha')::date, current_date);
   v_pref text; v_re text; v_n int; v_num text; v_ult date;
   v_lineas jsonb := '[]'::jsonb; l jsonb; v_tot numeric; v_base numeric := 0; v_hay boolean := false;
-  v_irpf numeric; v_iva numeric; v_total numeric; v_prev text; v_hash text;
+  v_irpf numeric; v_iva numeric; v_total numeric; r public.erp_registros;
 begin
   if not crm_es_director() or crm_es_lector() then raise exception 'Solo la dirección puede emitir facturas.'; end if;
   select * into e from public.erp_emisor where id = 1;
   if not found or coalesce(e.nif, '') = '' then raise exception 'Faltan los datos fiscales del emisor.'; end if;
   if v_tipo not in ('liquidacion', 'a_cuenta', 'otra', 'rectificativa') then raise exception 'Tipo de factura no válido.'; end if;
+  if v_tipo = 'rectificativa' and coalesce(nullif(p->>'tipo_verifactu', ''), 'R4') not in ('R1', 'R2', 'R3', 'R4', 'R5') then raise exception 'Tipo de rectificativa no válido.'; end if;
   if coalesce(trim(p->>'cliente'), '') = '' then raise exception 'Falta el cliente.'; end if;
   if v_fecha > current_date then raise exception 'La fecha no puede ser posterior a hoy.'; end if;
   if v_tipo = 'rectificativa' then
@@ -148,21 +232,22 @@ begin
   v_iva := coalesce((p->>'iva_pct')::numeric, e.iva_pct, 0);
   v_total := round(v_base * v_iva / 100, 2) + v_base - round(v_base * v_irpf / 100, 2);
 
-  -- Encadenado con la anterior factura emitida (preparado para VERI*FACTU; no se envía nada)
-  select hash into v_prev from public.facturas where emitida_erp order by emitida_en desc, id desc limit 1;
-  v_hash := encode(digest(concat_ws('|', e.nif, v_num, v_fecha::text, to_char(v_total, 'FM9999999990.00'), coalesce(v_prev, '')), 'sha256'), 'hex');
 
   perform set_config('erp.emitiendo', '1', true);
   insert into public.facturas (numero, fecha, cliente, cuenta, concepto, tipo, base, irpf_pct, iva_pct, estado, notas, venta_ids, rectifica_id,
       emitida_erp, emitida_en, lineas, descripcion, peticionario, cliente_nif, cliente_direccion, cliente_cp, cliente_ciudad, cliente_provincia,
-      vencimiento, forma_pago, emisor, lead_id, hash, hash_anterior)
+      vencimiento, forma_pago, emisor, lead_id, tipo_verifactu)
     values (v_num, v_fecha, trim(p->>'cliente'), coalesce(nullif(p->>'cuenta', ''), 'CDV by JCerezo'), nullif(p->>'concepto', ''), v_tipo, v_base, v_irpf, v_iva,
       'emitida', nullif(p->>'notas', ''), coalesce(array(select jsonb_array_elements_text(p->'venta_ids'))::bigint[], '{}'), nullif(p->>'rectifica_id', '')::bigint,
       true, now(), v_lineas, nullif(p->>'descripcion', ''), nullif(p->>'peticionario', ''), nullif(p->>'cliente_nif', ''), nullif(p->>'cliente_direccion', ''),
       nullif(p->>'cliente_cp', ''), nullif(p->>'cliente_ciudad', ''), nullif(p->>'cliente_provincia', ''),
       coalesce(nullif(p->>'vencimiento', '')::date, v_fecha), coalesce(nullif(p->>'forma_pago', ''), e.forma_pago),
-      to_jsonb(e) - 'actualizado' - 'verifactu_activo', nullif(p->>'lead_id', '')::bigint, v_hash, v_prev)
+      to_jsonb(e) - 'actualizado' - 'verifactu_activo' - 'qr_activo' - 'qr_url', nullif(p->>'lead_id', '')::bigint,
+      case when v_tipo = 'rectificativa' then coalesce(nullif(p->>'tipo_verifactu', ''), 'R4') else 'F1' end)
     returning * into f;
+  -- Registro de facturación de alta, encadenado con el anterior (no se envía a la AEAT mientras esté apagado)
+  r := erp_nuevo_registro('alta', f, e);
+  update public.facturas set hash = r.huella, hash_anterior = r.huella_anterior where id = f.id returning * into f;
   perform set_config('erp.emitiendo', '', true);
   return f;
 end $$;
