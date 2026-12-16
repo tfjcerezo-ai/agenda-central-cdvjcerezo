@@ -5,7 +5,8 @@
   "use strict";
   const ESTADOS = ["Pendiente", "En curso", "Esperando respuesta", "Esperando documentación", "En revisión", "Finalizada", "Descartada"];
   const TIPOS = ["Fabricante", "Proveedor", "Distribuidor", "Socio", "Colaborador", "Organismo / institución", "Cliente", "Otro"];
-  const EMPRESAS = ["CDV by JCerezo", "INDUVEC"];
+  // En la demo no aparecen las empresas de Javier: una sola empresa ficticia y sin filtro de empresa
+  const DEMO = !!window.CDV_DEMO, EMPRESAS = DEMO ? ["Empresa Demo"] : ["CDV by JCerezo", "INDUVEC"];
   let rels = null, act = [], cargando = false, filtroEmp = "todas", buscar = "";
 
   async function cargar() {
@@ -32,7 +33,7 @@
     const ls = rels.filter(r => (filtroEmp === "todas" || r.empresa === filtroEmp) && (!q || (r.nombre + " " + (r.persona || "") + " " + r.tipo).toLowerCase().includes(q)));
     const hoyN = ls.filter(r => !["Finalizada", "Descartada"].includes(r.estado) && r.proximo_paso_fecha && difDias(r.proximo_paso_fecha) <= 0).length;
     return `<div class="cabecera"><div><h2>Relaciones</h2><div class="sub">Proveedores, fabricantes, socios y colaboradores · no cuentan como ventas${hoyN ? ` · <b style="color:var(--aviso)">${hoyN} para hoy o atrasadas</b>` : ""}</div></div>
-      <div class="filtros">${["todas", ...EMPRESAS].map(e => `<button class="chip" data-rel-emp="${e}" aria-pressed="${filtroEmp === e}">${e === "todas" ? "Todas" : esc(e)}</button>`).join("")}
+      <div class="filtros">${DEMO ? "" : ["todas", ...EMPRESAS].map(e => `<button class="chip" data-rel-emp="${e}" aria-pressed="${filtroEmp === e}">${e === "todas" ? "Todas" : esc(e)}</button>`).join("")}
       <input class="entrada buscar" id="rel-buscar" type="search" placeholder="Buscar" value="${esc(buscar)}" style="max-width:200px">
       ${esLector() ? "" : `<button class="btn btn-oro" data-rel-nueva>+ Nueva relación</button>`}</div></div>
       <div class="kanban-scroll"><div class="kanban">${ESTADOS.map(e => { const g = ls.filter(r => r.estado === e).sort((a, b) => (a.proximo_paso_fecha || "9").localeCompare(b.proximo_paso_fecha || "9"));
@@ -40,14 +41,14 @@
   };
 
   function formulario(r) {
-    r = r || {empresa: "CDV by JCerezo", tipo: "Proveedor", estado: "Pendiente"};
+    r = r || {empresa: EMPRESAS[0], tipo: "Proveedor", estado: "Pendiente"};
     const op = (arr, v) => arr.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
     const his = r.id ? act.filter(a => a.relacion_id === r.id) : [];
     return `<h3 style="margin-top:0">${r.id ? esc(r.nombre) : "Nueva relación"}</h3>
       <div class="rejilla-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="campo"><label for="r-nombre">Nombre / entidad</label><input id="r-nombre" required value="${esc(r.nombre || "")}"></div>
         <div class="campo"><label for="r-tipo">Tipo</label><select id="r-tipo">${op(TIPOS, r.tipo)}</select></div>
-        <div class="campo"><label for="r-empresa">Empresa</label><select id="r-empresa">${op(EMPRESAS, r.empresa)}</select></div>
+        <div class="campo"${DEMO ? " hidden" : ""}><label for="r-empresa">Empresa</label><select id="r-empresa">${op(EMPRESAS, r.empresa)}</select></div>
         <div class="campo"><label for="r-estado">Estado</label><select id="r-estado">${op(ESTADOS, r.estado)}</select></div>
         <div class="campo"><label for="r-persona">Persona de contacto</label><input id="r-persona" value="${esc(r.persona || "")}"></div>
         <div class="campo"><label for="r-cargo">Cargo</label><input id="r-cargo" value="${esc(r.cargo || "")}"></div>
