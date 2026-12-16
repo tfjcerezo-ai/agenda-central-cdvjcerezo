@@ -122,7 +122,15 @@ create table if not exists public.erp_registros (
   cadena text not null,              -- texto exacto sobre el que se calcula la huella
   huella text not null,
   sif jsonb,                         -- sistema informático: nombre, id, versión, productor
-  estado_envio text not null default 'no_enviado',
+  motivo text,                       -- anulaciones: por qué se anula
+  -- Cola de envío a la AEAT (se usará cuando VERI*FACTU esté activo):
+  -- no_enviado (apagado) · pendiente · enviado · aceptado · aceptado_con_errores · rechazado
+  estado_envio text not null default 'no_enviado'
+    check (estado_envio in ('no_enviado', 'pendiente', 'enviado', 'aceptado', 'aceptado_con_errores', 'rechazado')),
+  intentos int not null default 0,
+  ultimo_intento timestamptz,
+  respuesta text,                    -- código y descripción del error que devuelva la AEAT
+  csv text,                          -- código seguro de verificación de la AEAT cuando lo acepte
   creado timestamptz not null default now()
 );
 alter table public.erp_registros enable row level security;
@@ -133,8 +141,9 @@ create policy lector_lee on public.erp_registros for select using (crm_es_lector
 revoke all on public.erp_registros from anon;
 revoke insert, update, delete on public.erp_registros from authenticated;   -- solo las funciones del ERP los crean
 create or replace function public.erp_registros_inmutables() returns trigger language plpgsql as $$
+declare envio text[] := array['estado_envio', 'intentos', 'ultimo_intento', 'respuesta', 'csv'];
 begin
-  if tg_op = 'UPDATE' and (to_jsonb(new) - 'estado_envio') = (to_jsonb(old) - 'estado_envio') then return new; end if;
+  if tg_op = 'UPDATE' and (to_jsonb(new) - envio) = (to_jsonb(old) - envio) then return new; end if;
   raise exception 'Los registros de facturación no se pueden modificar ni borrar.';
 end $$;
 drop trigger if exists erp_registros_inmutables on public.erp_registros;
@@ -143,7 +152,7 @@ create trigger erp_registros_inmutables before update or delete on public.erp_re
 -- Importes con punto decimal y 2 decimales, como irán en el XML
 create or replace function public.erp_num(n numeric) returns text language sql immutable as $$ select to_char(round(n, 2), 'FM999999999990.00') $$;
 
-create or replace function public.erp_nuevo_registro(p_tipo text, p_factura public.facturas, e public.erp_emisor) returns public.erp_registros
+create or replace function public.erp_nuevo_registro(p_tipo text, p_factura public.facturas, e public.erp_emisor, p_motivo text default null) returns public.erp_registros
 language plpgsql security definer set search_path = public, extensions as $$
 declare r public.erp_registros; ant public.erp_registros; v_fh text; v_cad text;
 begin
@@ -162,17 +171,19 @@ begin
       || '&Huella=' || coalesce(ant.huella, '') || '&FechaHoraHusoGenRegistro=' || v_fh;
   end if;
   insert into public.erp_registros (tipo_registro, factura_id, nif_emisor, nombre_emisor, num_serie, fecha_expedicion, tipo_factura, cuota_total, importe_total,
-      anterior_num_serie, anterior_fecha, huella_anterior, fecha_hora_huso, cadena, huella, sif)
+      anterior_num_serie, anterior_fecha, huella_anterior, fecha_hora_huso, cadena, huella, sif, motivo)
     values (p_tipo, p_factura.id, trim(e.nif), e.nombre, p_factura.numero, p_factura.fecha,
       case when p_tipo = 'alta' then p_factura.tipo_verifactu end,
       case when p_tipo = 'alta' then round(p_factura.base * p_factura.iva_pct / 100, 2) end,
       case when p_tipo = 'alta' then p_factura.base + round(p_factura.base * p_factura.iva_pct / 100, 2) end,
       ant.num_serie, ant.fecha_expedicion, ant.huella, v_fh, v_cad, upper(encode(digest(convert_to(v_cad, 'UTF8'), 'sha256'), 'hex')),
-      jsonb_build_object('nombre', e.sif_nombre, 'id', e.sif_id, 'version', e.sif_version, 'productor', e.productor_nombre, 'productor_nif', e.productor_nif))
+      jsonb_build_object('nombre', e.sif_nombre, 'id', e.sif_id, 'version', e.sif_version, 'productor', e.productor_nombre, 'productor_nif', e.productor_nif), nullif(trim(p_motivo), ''))
     returning * into r;
+  -- Con VERI*FACTU activo, el registro entra en la cola de envío; apagado, se queda «no_enviado»
+  if e.verifactu_activo then update public.erp_registros set estado_envio = 'pendiente' where id = r.id returning * into r; end if;
   return r;
 end $$;
-revoke all on function public.erp_nuevo_registro(text, public.facturas, public.erp_emisor) from public, anon, authenticated;
+revoke all on function public.erp_nuevo_registro(text, public.facturas, public.erp_emisor, text) from public, anon, authenticated;
 
 -- 4. Emitir una factura
 create or replace function public.erp_emitir_factura(p jsonb) returns public.facturas
@@ -278,3 +289,63 @@ create policy lector_no_cambia on public.erp_borradores as restrictive for updat
 drop policy if exists lector_no_borra on public.erp_borradores;
 create policy lector_no_borra on public.erp_borradores as restrictive for delete using (not crm_es_lector());
 revoke all on public.erp_borradores from anon;
+
+
+-- 6. Anular una factura emitida por error (registro de anulación VERI*FACTU).
+--    Es para facturas que no debieron expedirse. Si la factura era correcta y hay que corregir importes o datos, se usa una rectificativa.
+create or replace function public.erp_anular_factura(p_id bigint, p_motivo text) returns public.facturas
+language plpgsql security definer set search_path = public, extensions as $$
+declare f public.facturas; e public.erp_emisor; r public.erp_registros;
+begin
+  if not crm_es_director() or crm_es_lector() then raise exception 'Solo la dirección puede anular facturas.'; end if;
+  if coalesce(trim(p_motivo), '') = '' then raise exception 'Indica el motivo de la anulación.'; end if;
+  perform pg_advisory_xact_lock(hashtext('erp_emitir_factura'));
+  select * into f from public.facturas where id = p_id for update;
+  if not found or not f.emitida_erp then raise exception 'Solo se pueden anular facturas emitidas desde el ERP.'; end if;
+  if f.estado = 'anulada' then raise exception 'La factura % ya está anulada.', f.numero; end if;
+  if exists (select 1 from public.facturas x where x.rectifica_id = f.id and x.emitida_erp) then
+    raise exception 'La factura % ya tiene una rectificativa: no se puede anular.', f.numero;
+  end if;
+  select * into e from public.erp_emisor where id = 1;
+  r := erp_nuevo_registro('anulacion', f, e, p_motivo);
+  perform set_config('erp.emitiendo', '1', true);
+  update public.facturas set estado = 'anulada', fecha_cobro = null,
+      notas = trim(both ' ' from coalesce(notas || ' · ', '') || 'Anulada el ' || to_char(current_date, 'DD/MM/YYYY') || ': ' || trim(p_motivo))
+    where id = f.id returning * into f;
+  perform set_config('erp.emitiendo', '', true);
+  return f;
+end $$;
+revoke all on function public.erp_anular_factura(bigint, text) from public, anon;
+grant execute on function public.erp_anular_factura(bigint, text) to authenticated;
+
+-- 7. Comprobar la cadena: cada huella se recalcula a partir de su texto y debe enlazar con la del registro anterior
+create or replace function public.erp_verificar_cadena()
+returns table (id bigint, num_serie text, tipo_registro text, huella_ok boolean, enlace_ok boolean, factura_ok boolean)
+language sql stable security definer set search_path = public, extensions as $$
+  select r.id, r.num_serie, r.tipo_registro,
+    upper(encode(digest(convert_to(r.cadena, 'UTF8'), 'sha256'), 'hex')) = r.huella,
+    position('&Huella=' || coalesce(lag(r.huella) over w, '') || '&FechaHoraHusoGenRegistro=' in r.cadena) > 0
+      and coalesce(r.huella_anterior, '') = coalesce(lag(r.huella) over w, ''),
+    exists (select 1 from public.facturas f where f.id = r.factura_id and f.numero = r.num_serie and f.fecha = r.fecha_expedicion)
+  from public.erp_registros r
+  where crm_es_director() or crm_es_lector()
+  window w as (partition by r.nif_emisor order by r.id)
+  order by r.id
+$$;
+revoke all on function public.erp_verificar_cadena() from public, anon;
+grant execute on function public.erp_verificar_cadena() to authenticated;
+
+-- 8. Cola de envío: volver a poner en cola un registro rechazado o atascado (solo con VERI*FACTU activo).
+--    El envío real lo hará una función del servidor con el certificado; no existe todavía.
+create or replace function public.erp_reintentar_envio(p_id bigint) returns public.erp_registros
+language plpgsql security definer set search_path = public as $$
+declare r public.erp_registros;
+begin
+  if not crm_es_director() or crm_es_lector() then raise exception 'Solo la dirección puede reintentar envíos.'; end if;
+  if not exists (select 1 from public.erp_emisor where id = 1 and verifactu_activo) then raise exception 'VERI*FACTU está apagado: no se envía nada a la AEAT.'; end if;
+  update public.erp_registros set estado_envio = 'pendiente' where id = p_id and estado_envio in ('rechazado', 'enviado', 'no_enviado') returning * into r;
+  if not found then raise exception 'Ese registro no se puede volver a poner en cola.'; end if;
+  return r;
+end $$;
+revoke all on function public.erp_reintentar_envio(bigint) from public, anon;
+grant execute on function public.erp_reintentar_envio(bigint) to authenticated;

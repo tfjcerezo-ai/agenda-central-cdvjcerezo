@@ -177,6 +177,31 @@
       const fn = ruta.slice(4);
       if (fn === "crm_equipo") return json(tabla("crm_perfiles").filter(p => p.activo).map(p => ({id: p.id, nombre: p.nombre, rol: p.rol})));
       if (fn === "crm_es_director") return json(yo.rol === "director");
+      const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+      const nuevoRegistro = async (tipo, f, e, motivo) => { // misma huella que la base real (formato AEAT)
+        const rs = tabla("erp_registros"), ant = rs[rs.length - 1], fh = new Date().toISOString().slice(0, 19) + "+01:00", [aa, mm, dd] = String(f.fecha).split("-"), fe = `${dd}-${mm}-${aa}`;
+        const cuota = r2(f.base * (f.iva_pct ?? 21) / 100), imp = r2(+f.base + cuota);
+        const cad = tipo === "alta" ? `IDEmisorFactura=${e.nif}&NumSerieFactura=${f.numero}&FechaExpedicionFactura=${fe}&TipoFactura=${f.tipo_verifactu}&CuotaTotal=${cuota.toFixed(2)}&ImporteTotal=${imp.toFixed(2)}&Huella=${ant ? ant.huella : ""}&FechaHoraHusoGenRegistro=${fh}`
+          : `IDEmisorFacturaAnulada=${e.nif}&NumSerieFacturaAnulada=${f.numero}&FechaExpedicionFacturaAnulada=${fe}&Huella=${ant ? ant.huella : ""}&FechaHoraHusoGenRegistro=${fh}`;
+        const r = {id: rs.length + 1, tipo_registro: tipo, factura_id: f.id, nif_emisor: e.nif, num_serie: f.numero, fecha_expedicion: f.fecha, tipo_factura: tipo === "alta" ? f.tipo_verifactu : null,
+          cuota_total: tipo === "alta" ? cuota : null, importe_total: tipo === "alta" ? imp : null, huella_anterior: ant ? ant.huella : null, fecha_hora_huso: fh, cadena: cad, huella: await sha(cad),
+          motivo: motivo || null, estado_envio: e.verifactu_activo ? "pendiente" : "no_enviado", intentos: 0, respuesta: null};
+        rs.push(r); return r;
+      };
+      if (fn === "erp_verificar_cadena") { const rs = tabla("erp_registros"), out = [];
+        for (let i = 0; i < rs.length; i++) { const r = rs[i], prev = i ? rs[i - 1].huella : ""; out.push({id: r.id, num_serie: r.num_serie, tipo_registro: r.tipo_registro, huella_ok: (await sha(r.cadena)) === r.huella,
+          enlace_ok: r.cadena.includes(`&Huella=${prev}&FechaHoraHusoGenRegistro=`) && (r.huella_anterior || "") === prev, factura_ok: tabla("facturas").some(f => +f.id === +r.factura_id && f.numero === r.num_serie)}); }
+        return json(out); }
+      if (fn === "erp_reintentar_envio") return errPG("VERI*FACTU está apagado: no se envía nada a la AEAT.", "P0001", 400);
+      if (fn === "erp_anular_factura") {
+        if (yo.rol !== "director") return errPG("Solo la dirección puede anular facturas.", "P0001", 400);
+        const b = (await cuerpoDe(init, req)) || {}, f = tabla("facturas").find(x => +x.id === +b.p_id);
+        if (!f || !f.emitida_erp) return errPG("Solo se pueden anular facturas emitidas desde el ERP.", "P0001", 400);
+        if (f.estado === "anulada") return errPG(`La factura ${f.numero} ya está anulada.`, "P0001", 400);
+        if (!String(b.p_motivo || "").trim()) return errPG("Indica el motivo de la anulación.", "P0001", 400);
+        await nuevoRegistro("anulacion", f, tabla("erp_emisor")[0], b.p_motivo);
+        Object.assign(f, {estado: "anulada", fecha_cobro: null, notas: [f.notas, `Anulada el ${new Date().toLocaleDateString("es-ES")}: ${b.p_motivo}`].filter(Boolean).join(" · ")}); guardaDB(); return json(f);
+      }
       if (fn === "erp_emitir_factura") { // misma lógica que la función de la base real (supabase/erp_v1.sql), en memoria
         if (yo.rol !== "director") return errPG("Solo la dirección puede emitir facturas.", "P0001", 400);
         const p = ((await cuerpoDe(init, req)) || {}).p || {}, e = tabla("erp_emisor")[0], fs = tabla("facturas");
@@ -197,9 +222,7 @@
           descripcion: p.descripcion || null, peticionario: p.peticionario || null, cliente_nif: p.cliente_nif || null, cliente_direccion: p.cliente_direccion || null, cliente_cp: p.cliente_cp || null,
           cliente_ciudad: p.cliente_ciudad || null, cliente_provincia: p.cliente_provincia || null, vencimiento: p.vencimiento || fecha, forma_pago: p.forma_pago || e.forma_pago, emisor: {...e},
           tipo_verifactu: tipo === "rectificativa" ? (p.tipo_verifactu || "R4") : "F1", hash: null, hash_anterior: ant ? ant.hash : null});
-        { const cuota = r2(base * (f.iva_pct ?? 21) / 100), fh = new Date().toISOString().slice(0, 19) + "+01:00", [aa, mm, dd] = fecha.split("-");
-          const cad = `IDEmisorFactura=${e.nif}&NumSerieFactura=${f.numero}&FechaExpedicionFactura=${dd}-${mm}-${aa}&TipoFactura=${f.tipo_verifactu}&CuotaTotal=${cuota.toFixed(2)}&ImporteTotal=${r2(base + cuota).toFixed(2)}&Huella=${ant && ant.hash || ""}&FechaHoraHusoGenRegistro=${fh}`;
-          const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cad)); f.hash = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase(); }
+        { const r = await nuevoRegistro("alta", f, e); f.hash = r.huella; f.hash_anterior = r.huella_anterior; }
         fs.push(f); guardaDB(); return json(f);
       }
       return json(null);

@@ -241,7 +241,9 @@
         <div class="campo"><label for="vf-cobro">Fecha de cobro</label><input id="vf-cobro" type="date" value="${f.fecha_cobro || ""}"></div>
         <div class="campo" style="grid-column:1/-1"><label for="vf-notas">Notas internas</label><input id="vf-notas" value="${esc(f.notas || "")}"></div></div>`}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" id="vf-ver">Ver / imprimir (PDF)</button>
-        ${esLector() || f.tipo === "rectificativa" || rect ? "" : `<button type="button" class="btn" id="vf-rect">Emitir rectificativa</button>`}</div>`, async () => {
+        ${esLector() || f.tipo === "rectificativa" || rect || f.estado === "anulada" ? "" : `<button type="button" class="btn" id="vf-rect">Emitir rectificativa</button>`}
+        ${esLector() || rect || f.estado === "anulada" ? "" : `<button type="button" class="btn" id="vf-anular" style="border-color:var(--mal);color:var(--mal)">Anular (emitida por error)</button>`}</div>
+      ${f.estado === "anulada" ? `<p class="nota-ejemplo" style="margin-top:10px;border-color:var(--mal)">Factura anulada. ${esc(f.notas || "")}</p>` : ""}`, async () => {
       if (esLector()) return;
       const est = $("#vf-estado").value, fila = {estado: est, fecha_cobro: est === "cobrada" ? ($("#vf-cobro").value || fechaISO(new Date())) : null, notas: $("#vf-notas").value.trim() || null};
       const {data, error} = await sb.from("facturas").update(fila).eq("id", f.id).select().single();
@@ -250,8 +252,50 @@
     }, esLector() ? "Cerrar" : "Guardar");
     $("#vf-ver").onclick = () => abrirFactura(f);
     const br = $("#vf-rect"); if (br) br.onclick = () => { cerrarCapa(); setTimeout(() => emitirFactura({rectifica: f.id}), 50); };
+    const ba = $("#vf-anular"); if (ba) ba.onclick = async () => {
+      const motivo = prompt(`Anular la factura ${f.numero}\n\nÚsalo solo si la factura NO debió emitirse (duplicada, cliente equivocado, emitida por error). Si la factura era correcta y hay que cambiar importes o datos, usa «Emitir rectificativa».\n\nSe crea un registro de anulación que no se puede deshacer. Motivo:`);
+      if (motivo === null) return; if (!motivo.trim()) return aviso("Indica el motivo de la anulación", true);
+      const {data, error} = await sb.rpc("erp_anular_factura", {p_id: f.id, p_motivo: motivo.trim()});
+      if (error) return aviso("No se pudo anular: " + error.message, true);
+      Object.assign(f, data); aviso(`Factura ${f.numero} anulada`); cerrarCapa(); render();
+    };
   };
   window.abrirFacturaERP = abrirFactura;
+
+  /* ---------- Registros VERI*FACTU: lista, comprobación de la cadena, cola de envío y exportación ---------- */
+  const ENVIO = {no_enviado: ["No enviado (VERI*FACTU apagado)", "p-neutro"], pendiente: ["En cola de envío", "p-aviso"], enviado: ["Enviado, sin respuesta", "p-aviso"],
+    aceptado: ["Aceptado por la AEAT", "p-ok"], aceptado_con_errores: ["Aceptado con errores", "p-aviso"], rechazado: ["Rechazado", "p-mal"]};
+  window.verRegistrosVF = async function () {
+    const [rg, ver, em] = await Promise.all([sb.from("erp_registros").select("*").order("id"), sb.rpc("erp_verificar_cadena"), cargarEmisor()]);
+    if (rg.error) return aviso("No se pudieron cargar los registros: " + rg.error.message, true);
+    const regs = rg.data || [], chk = {}; (ver.data || []).forEach(v => chk[v.id] = v);
+    const malos = regs.filter(r => chk[r.id] && !(chk[r.id].huella_ok && chk[r.id].enlace_ok && chk[r.id].factura_ok));
+    const cuenta = (k) => regs.filter(r => r.estado_envio === k).length;
+    modal(`<h3>Registros de facturación VERI*FACTU</h3>
+      <div class="cifras" style="margin-bottom:10px"><div class="cifra"><div class="etiq">Registros</div><div class="num">${regs.length}</div><div class="det">${regs.filter(r => r.tipo_registro === "alta").length} altas · ${regs.filter(r => r.tipo_registro === "anulacion").length} anulaciones</div></div>
+        <div class="cifra ${malos.length ? "alerta" : "bien"}"><div class="etiq">Cadena</div><div class="num">${ver.error ? "?" : malos.length ? "✗" : "✓"}</div><div class="det">${ver.error ? "no se pudo comprobar" : malos.length ? malos.length + " registro(s) con problemas" : "íntegra: huellas y enlaces correctos"}</div></div>
+        <div class="cifra"><div class="etiq">Envío a la AEAT</div><div class="num">${em && em.verifactu_activo ? cuenta("pendiente") + cuenta("rechazado") : "—"}</div><div class="det">${em && em.verifactu_activo ? `${cuenta("pendiente")} en cola · ${cuenta("rechazado")} rechazados · ${cuenta("aceptado")} aceptados` : "VERI*FACTU apagado: no se envía nada"}</div></div></div>
+      <div class="tabla-env" style="max-height:50vh;overflow:auto"><table><thead><tr><th>#</th><th>Tipo</th><th>Factura</th><th>Fecha</th><th class="num">Importe total</th><th>Huella</th><th>Comprobación</th><th>Envío</th></tr></thead><tbody>
+        ${regs.length ? regs.slice().reverse().map(r => { const c = chk[r.id], ok = c && c.huella_ok && c.enlace_ok && c.factura_ok, e = ENVIO[r.estado_envio] || [r.estado_envio, "p-neutro"];
+          return `<tr><td>${r.id}</td><td>${r.tipo_registro === "alta" ? "Alta " + esc(r.tipo_factura || "") : "Anulación"}${r.motivo ? `<small style="display:block;color:var(--texto3);max-width:200px;white-space:normal">${esc(r.motivo)}</small>` : ""}</td><td><b style="font-weight:600">${esc(r.num_serie)}</b></td><td>${fF(r.fecha_expedicion)}</td><td class="num">${r.importe_total != null ? eur(r.importe_total) : "—"}</td>
+            <td><code style="font-size:11px" title="${esc(r.huella)}">${esc(r.huella.slice(0, 12))}…</code></td><td>${!c ? "—" : ok ? `<span class="pildora p-ok">Correcta</span>` : `<span class="pildora p-mal">${!c.huella_ok ? "Huella alterada" : !c.enlace_ok ? "Cadena rota" : "No cuadra con la factura"}</span>`}</td>
+            <td><span class="pildora ${e[1]}">${e[0]}</span>${r.respuesta ? `<small style="display:block;color:var(--mal)">${esc(r.respuesta)}</small>` : ""}${em && em.verifactu_activo && r.estado_envio === "rechazado" && !esLector() ? `<button type="button" class="btn" style="padding:2px 8px;font-size:11px;margin-top:4px" data-reintentar="${r.id}">Reintentar</button>` : ""}</td></tr>`; }).join("")
+          : `<tr><td colspan="8">Todavía no hay registros: se crean al emitir facturas desde el ERP.</td></tr>`}</tbody></table></div>
+      <p style="font-size:12px;color:var(--texto3);margin:8px 0">Los registros no se pueden modificar ni borrar. La comprobación recalcula cada huella y su enlace con el registro anterior: si alguien tocara un registro, saldría aquí.</p>
+      <button type="button" class="btn" id="vf-exportar">Exportar a Excel (CSV)</button>`, async () => {}, "Cerrar");
+    $("#f-modal").style.maxWidth = "min(1100px, 96vw)"; $("#f-modal").style.width = "100%";
+    $("#vf-exportar").onclick = () => {
+      const cab = ["Registro", "Tipo", "Tipo factura", "NIF emisor", "Nº factura", "Fecha expedición", "Cuota total", "Importe total", "Fecha-hora generación", "Huella", "Huella anterior", "Motivo", "Estado envío", "Comprobación"];
+      const fil = regs.map(r => { const c = chk[r.id]; return [r.id, r.tipo_registro, r.tipo_factura || "", r.nif_emisor, r.num_serie, fDMA(r.fecha_expedicion), r.cuota_total ?? "", r.importe_total ?? "", r.fecha_hora_huso, r.huella, r.huella_anterior || "", r.motivo || "", r.estado_envio, !c ? "" : c.huella_ok && c.enlace_ok && c.factura_ok ? "Correcta" : "ERROR"]; });
+      const csv = "\ufeff" + [cab, ...fil].map(f => f.map(v => `"${String(v).replace(/"/g, '""').replace(/^(\d+)\.(\d+)$/, "$1,$2")}"`).join(";")).join("\r\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"})); a.download = `Registros VERI-FACTU ${fechaISO(new Date())}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    document.querySelectorAll("[data-reintentar]").forEach(b => b.onclick = async () => {
+      const {error} = await sb.rpc("erp_reintentar_envio", {p_id: +b.dataset.reintentar});
+      if (error) return aviso("No se pudo: " + error.message, true);
+      aviso("Registro puesto de nuevo en la cola"); verRegistrosVF();
+    });
+  };
 
   /* ---------- Borradores ---------- */
   let borradores = [];
