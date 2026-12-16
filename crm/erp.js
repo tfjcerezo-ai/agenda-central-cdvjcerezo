@@ -19,7 +19,8 @@
   const TIPOS = {liquidacion: "Liquidación de comisiones", otra: "Servicios / venta", a_cuenta: "A cuenta"};
 
   /* ---------- Factura imprimible (mismo formato que el modelo de Excel de Javier) ---------- */
-  function htmlFactura(f, borrador) {
+  function htmlFactura(f, modo) {
+    const borrador = modo === true || modo === "borrador", proforma = modo === "proforma";
     const em = f.emisor || emisor || {};
     const ls = f.lineas || [], conPct = ls.some(l => l.tipo !== "titulo" && l.pct != null && l.pct !== "");
     const rect = f.tipo === "rectificativa", orig = rect ? facturas.find(x => +x.id === +f.rectifica_id) : null;
@@ -29,7 +30,7 @@
       ? `<tr class="tit"><td></td><td colspan="${conPct ? 4 : 3}">${esc(l.descripcion)}</td></tr>`
       : `<tr><td class="c">${esc(String(+l.cantidad || 1).replace(".", ","))}</td><td>${esc(l.descripcion)}</td><td class="n">${e2(l.base)}</td>${conPct ? `<td class="c">${l.pct == null || l.pct === "" ? "" : pct(l.pct)}</td>` : ""}<td class="n">${e2(l.total != null ? l.total : totLinea(l))}</td></tr>`;
     const titulo = f.tipo === "liquidacion" ? "LIQUIDACIÓN DE COMISIONES " + String(f.cliente || "").toUpperCase().replace(/\s*S\.?L\.?U?\.?$/, "") : (f.concepto || "DETALLE");
-    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${borrador ? "Borrador" : "Factura " + esc(f.numero)} · ${esc(f.cliente)}</title>
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${proforma ? "Factura proforma" : borrador ? "Borrador" : "Factura " + esc(f.numero)} · ${esc(f.cliente)}</title>
 <style>
  @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:12px;margin:0}
  .hoja{max-width:182mm;margin:0 auto}.amar{border:1.5px solid #F2C200}.cab{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
@@ -49,8 +50,8 @@
    ${esc(em.direccion || "")}<br>${esc([em.ciudad, em.cp].filter(Boolean).join(", "))}${em.provincia && em.provincia !== em.ciudad ? " " + esc(em.provincia) : ""}<br>${esc(em.telefono || "")}<br>NIF: ${esc(em.nif || "")}</div>
   ${em.logo ? `<div class="logo amar"><img src="${logos[em.logo] || location.origin + esc(em.logo)}" alt=""></div>` : "<div></div>"}</div>
  <div class="bloque2"><div class="cliente amar"><b>CLIENTE :</b>Nombre: ${esc(f.cliente || "")}<br>Dirección: ${esc(f.cliente_direccion || "")}<br>Ciudad: ${esc(f.cliente_ciudad || "")}<br>Provincia: ${esc(f.cliente_provincia || "")}<br>C.P.: ${esc(f.cliente_cp || "")}<br>NIF: ${esc(f.cliente_nif || "")}</div>
-  <div><div class="num amar">Nº DE FACTURA: ${borrador ? "(se asigna al emitir)" : esc(f.numero)}</div><div class="fact ${rect ? "r" : ""}">${rect ? "FACTURA RECTIFICATIVA" : "FACTURA"}</div>
-   <div class="num amar">Fecha Factura: ${fDMA(f.fecha)}</div>${f.vencimiento && f.vencimiento !== f.fecha ? `<div class="num amar" style="margin-top:4px;font-weight:400">Vencimiento: ${fDMA(f.vencimiento)}</div>` : ""}</div></div>
+  <div><div class="num amar">${proforma ? "PROFORMA" + (f.proforma_ref ? " Nº " + esc(f.proforma_ref) : "") : "Nº DE FACTURA: " + (borrador ? "(se asigna al emitir)" : esc(f.numero))}</div><div class="fact ${rect || proforma ? "r" : ""}">${proforma ? "FACTURA PROFORMA" : rect ? "FACTURA RECTIFICATIVA" : "FACTURA"}</div>
+   <div class="num amar">${proforma ? "Fecha" : "Fecha Factura"}: ${fDMA(f.fecha)}</div>${f.vencimiento && f.vencimiento !== f.fecha ? `<div class="num amar" style="margin-top:4px;font-weight:400">Vencimiento: ${fDMA(f.vencimiento)}</div>` : ""}</div></div>
  ${rect ? `<div class="pet amar" style="width:100%"><b>Rectifica la factura nº ${esc(orig ? orig.numero : "")}</b>${orig ? " de fecha " + fDMA(orig.fecha) : ""}${f.notas ? " · Motivo: " + esc(f.notas) : ""}</div>` : ""}
  <div class="pet amar">PETICIONARIO: ${esc(f.peticionario || "")}</div>
  ${f.descripcion ? `<div class="desc amar"><b>DESCRIPCION</b><small>${esc(f.descripcion)}</small></div>` : ""}
@@ -60,7 +61,8 @@
  <table class="tot" style="width:62%;margin-left:38%"><tr><td class="et"><b>B. IMPONIBLE</b><br>${irpfP ? `IRPF (${pct(irpfP).replace(" %", "%")})<br>` : ""}IVA (${pct(ivaP).replace(" %", "%")})</td><td class="n" style="width:34%">${e2(base)}<br>${irpfP ? e2(irpf) + "<br>" : ""}${e2(iva)}</td></tr>
   <tr class="pagar"><td class="et">TOTAL A PAGAR</td><td class="n">${e2(total)}</td></tr></table>
  <div class="pago"><b>DETALLES DEL PAGO</b><br>Forma de pago: ${esc(f.forma_pago || em.forma_pago || "Transferencia")}${em.iban ? `<br>Numero de Cuenta: ${esc(em.iban)}` : ""}</div>
- ${f.hash && !borrador ? `<div class="pie">Huella de la factura: ${esc(f.hash.slice(0, 16))}…</div>` : ""}
+ ${proforma ? `<div class="pie" style="font-size:10.5px;color:#333;margin-top:16px"><b>Documento sin validez fiscal.</b> Esta factura proforma no es una factura: no sirve para el pago ni para deducir el IVA. La factura definitiva se emitirá con su número correspondiente.</div>` : ""}
+ ${f.hash && !borrador && !proforma ? `<div class="pie">Huella de la factura: ${esc(f.hash.slice(0, 16))}…</div>` : ""}
 </div><script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`;
   }
   // El logo va dentro de la factura (no depende de la conexión al imprimir)
@@ -69,11 +71,11 @@
     if (!ruta || logos[ruta]) return;
     try { const b = await (await fetch(ruta)).blob(); logos[ruta] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (e) {}
   }
-  async function abrirFactura(f, borrador) {
+  async function abrirFactura(f, modo) {
     const w = window.open("", "_blank"); // se abre ya, para que el navegador no lo bloquee
     if (!w) return aviso("El navegador ha bloqueado la ventana: permite las ventanas emergentes para este sitio", true);
     await cargarLogo((f.emisor || emisor || {}).logo);
-    w.document.write(htmlFactura(f, borrador)); w.document.close();
+    w.document.write(htmlFactura(f, modo)); w.document.close();
   }
 
   /* ---------- Ventas que se pueden incluir (una línea por venta; las mensuales, una cuota) ---------- */
@@ -93,17 +95,17 @@
     if (esLector()) return aviso("Modo solo lectura: no puedes emitir facturas", true);
     const em = await cargarEmisor();
     if (!em || !em.nif) return aviso("Faltan los datos fiscales del emisor (NIF, dirección…). Hay que cargarlos antes de emitir.", true);
-    const rect = opc.rectifica ? facturas.find(x => +x.id === +opc.rectifica) : null;
+    const rect = opc.rectifica ? facturas.find(x => +x.id === +opc.rectifica) : null, borr = opc.borrador || null;
     const previas = facturas.filter(f => f.cliente_nif).reduce((o, f) => (o[f.cliente] = f, o), {});
-    let lineas = rect ? (rect.lineas && rect.lineas.length ? rect.lineas.map(l => l.tipo === "titulo" ? {...l} : {...l, base: -(+l.base || 0)}) : [{tipo: "linea", cantidad: 1, descripcion: "Anulación de la factura " + rect.numero, base: -(+rect.base || 0), pct: ""}])
+    let lineas = borr ? (borr.datos.lineas || []).map(l => ({...l})) : rect ? (rect.lineas && rect.lineas.length ? rect.lineas.map(l => l.tipo === "titulo" ? {...l} : {...l, base: -(+l.base || 0)}) : [{tipo: "linea", cantidad: 1, descripcion: "Anulación de la factura " + rect.numero, base: -(+rect.base || 0), pct: ""}])
       : [{tipo: "linea", cantidad: 1, descripcion: "", base: "", pct: ""}];
-    let ventaIds = rect ? [] : [];
+    let ventaIds = borr ? [...(borr.datos.venta_ids || [])] : [];
     const cuentas = [...new Set(proyectos.map(p => p.cuenta).filter(Boolean))];
-    const c = rect || {};
-    modal(`<h3>${rect ? "Factura rectificativa de " + esc(rect.numero) : "Emitir factura"}</h3>
-      <p class="nota-ejemplo" style="margin-bottom:10px">${rect ? "Anula o corrige la factura original, que no se modifica. Lleva su propia serie (R-año/nº)." : "El número lo pone el sistema al emitir. Una vez emitida no se puede modificar ni borrar: los errores se corrigen con una rectificativa."}</p>
+    const c = borr ? borr.datos : rect || {};
+    modal(`<h3>${rect ? "Factura rectificativa de " + esc(rect.numero) : borr ? "Borrador · " + esc(borr.cliente || "sin cliente") : "Nueva factura"}</h3>
+      <p class="nota-ejemplo" style="margin-bottom:10px">${rect ? "Anula o corrige la factura original, que no se modifica. Lleva su propia serie (R-año/nº)." : "Guárdala como borrador mientras la preparas (se puede cambiar y borrar). Emítela cuando la vayas a enviar: entonces recibe su número y ya no se puede modificar ni borrar."}</p>
       <div class="rejilla-campos">
-        ${rect ? "" : `<div class="campo"><label for="ef-tipo">Tipo</label><select id="ef-tipo">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${k === (window.CDV_DEMO ? "otra" : "liquidacion") ? "selected" : ""}>${t}</option>`).join("")}</select></div>`}
+        ${rect ? "" : `<div class="campo"><label for="ef-tipo">Tipo</label><select id="ef-tipo">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${k === (c.tipo || (window.CDV_DEMO ? "otra" : "liquidacion")) ? "selected" : ""}>${t}</option>`).join("")}</select></div>`}
         <div class="campo"><label for="ef-fecha">Fecha *</label><input id="ef-fecha" type="date" required value="${fechaISO(new Date())}" max="${fechaISO(new Date())}"></div>
         <div class="campo"><label for="ef-cliente">Cliente (nombre o razón social) *</label><input id="ef-cliente" required list="ef-clientes" value="${esc(c.cliente || "")}"><datalist id="ef-clientes">${Object.keys(previas).map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
         <div class="campo"><label for="ef-nif">NIF / CIF del cliente *</label><input id="ef-nif" required value="${esc(c.cliente_nif || "")}"></div>
@@ -122,12 +124,12 @@
       <div class="rejilla-campos">
         <div class="campo"><label for="ef-irpf">IRPF %</label><input id="ef-irpf" type="number" step="0.01" min="0" value="${c.irpf_pct != null ? c.irpf_pct : em.irpf_pct}"></div>
         <div class="campo"><label for="ef-iva">IVA %</label><input id="ef-iva" type="number" step="0.01" min="0" value="${c.iva_pct != null ? c.iva_pct : em.iva_pct}"></div>
-        <div class="campo"><label for="ef-venc">Vencimiento</label><input id="ef-venc" type="date" value="${fechaISO(new Date())}"></div>
+        <div class="campo"><label for="ef-venc">Vencimiento</label><input id="ef-venc" type="date" value="${c.vencimiento && c.vencimiento >= fechaISO(new Date()) ? c.vencimiento : fechaISO(new Date())}"></div>
         <div class="campo"><label for="ef-pago">Forma de pago</label><input id="ef-pago" value="${esc(em.forma_pago || "Transferencia")}"></div>
-        <div class="campo" style="grid-column:1/-1"><label for="ef-notas">${rect ? "Motivo de la rectificación *" : "Notas internas (no salen en la factura)"}</label><input id="ef-notas" ${rect ? "required" : ""}></div>
+        <div class="campo" style="grid-column:1/-1"><label for="ef-notas">${rect ? "Motivo de la rectificación *" : "Notas internas (no salen en la factura)"}</label><input id="ef-notas" ${rect ? "required" : ""} value="${esc(borr ? c.notas || "" : "")}"></div>
       </div>
       <p class="nota-ejemplo" id="ef-total" style="font-size:14px"></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="ef-previa">Vista previa</button></div>`, async () => {
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="ef-previa">Vista previa</button>${rect ? "" : `<button type="button" class="btn" id="ef-proforma">Factura proforma</button><button type="button" class="btn" id="ef-borrador">${borr ? "Guardar cambios del borrador" : "Guardar como borrador"}</button>`}</div>`, async () => {
       const p = datos();
       if (!p.cliente || !p.cliente_nif) return "Faltan el cliente o su NIF.";
       if (!p.lineas.some(l => l.tipo !== "titulo")) return "Añade al menos una línea.";
@@ -138,6 +140,7 @@
       const {data, error} = await sb.rpc("erp_emitir_factura", {p});
       if (error) return "No se pudo emitir: " + error.message;
       facturas.push(data); facturas.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+      if (borr) { await sb.from("erp_borradores").delete().eq("id", borr.id); borradores = borradores.filter(x => x.id !== borr.id); }
       aviso(`Factura ${data.numero} emitida`);
       setTimeout(() => abrirFactura(data), 200);
     }, rect ? "Emitir rectificativa" : "Emitir factura");
@@ -167,7 +170,17 @@
     $("#ef-mas").onclick = () => { lineas.push({tipo: "linea", cantidad: 1, descripcion: "", base: "", pct: ""}); pinta(); };
     $("#ef-titulo").onclick = () => { lineas.push({tipo: "titulo", descripcion: ""}); pinta(); };
     ["#ef-irpf", "#ef-iva"].forEach(k => $(k).oninput = calc);
-    $("#ef-previa").onclick = () => { const p = datos(); const t = totales(p); abrirFactura({...p, numero: "", base: t.base, emisor: em, lineas: p.lineas.map(l => l.tipo === "titulo" ? l : {...l, total: totLinea(l)})}, true); };
+    const comoFactura = () => { const p = datos(); const t = totales(p); return {...p, numero: "", base: t.base, emisor: em, proforma_ref: borr ? "P-" + borr.id : "", lineas: p.lineas.map(l => l.tipo === "titulo" ? l : {...l, total: totLinea(l)})}; };
+    $("#ef-previa").onclick = () => abrirFactura(comoFactura(), "borrador");
+    const bp = $("#ef-proforma"); if (bp) bp.onclick = () => abrirFactura(comoFactura(), "proforma");
+    const bb = $("#ef-borrador"); if (bb) bb.onclick = async () => {
+      const p = datos(), t = totales(p), fila = {datos: p, cliente: p.cliente || null, base: t.base, actualizado: new Date().toISOString()};
+      const q = borr ? sb.from("erp_borradores").update(fila).eq("id", borr.id) : sb.from("erp_borradores").insert(fila);
+      const {data, error} = await q.select().single();
+      if (error) return aviso("No se pudo guardar el borrador: " + error.message, true);
+      borradores = borradores.filter(x => x.id !== data.id).concat(data);
+      aviso("Borrador guardado"); cerrarCapa(); render();
+    };
     // Al escribir un cliente ya facturado, rellena sus datos
     $("#ef-cliente").onchange = () => { const f = previas[$("#ef-cliente").value.trim()]; if (!f) return;
       [["#ef-nif", "cliente_nif"], ["#ef-dir", "cliente_direccion"], ["#ef-cp", "cliente_cp"], ["#ef-ciudad", "cliente_ciudad"], ["#ef-prov", "cliente_provincia"]].forEach(([s, k]) => { if (!$(s).value) $(s).value = f[k] || ""; });
@@ -226,6 +239,27 @@
     const br = $("#vf-rect"); if (br) br.onclick = () => { cerrarCapa(); setTimeout(() => emitirFactura({rectifica: f.id}), 50); };
   };
   window.abrirFacturaERP = abrirFactura;
+
+  /* ---------- Borradores ---------- */
+  let borradores = [];
+  window.cargarBorradores = async () => {
+    const {data, error} = await sb.from("erp_borradores").select("*").order("actualizado", {ascending: false});
+    borradores = error ? [] : data || [];
+    if (typeof vista !== "undefined" && vista === "ventas") render();
+  };
+  window.htmlBorradores = () => !borradores.length ? "" : `<div style="margin-top:12px"><div class="etiq" style="margin-bottom:6px">Borradores (sin número · no cuentan en las cifras)</div><ul class="lista">
+    ${borradores.map(b => `<li style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span><b style="font-weight:600">${esc(b.cliente || "Sin cliente")}</b> · ${eur(b.base)} de base<small style="display:block;color:var(--texto3)">${esc(TIPOS[b.datos.tipo] || "")} · guardado ${fF(b.actualizado)}</small></span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">${esLector() ? "" : `<button class="btn btn-oro" style="padding:3px 10px;font-size:12px" data-borr-abrir="${b.id}">Abrir y emitir</button>`}<button class="btn" style="padding:3px 10px;font-size:12px" data-borr-proforma="${b.id}">Proforma</button>${esLector() ? "" : `<button class="btn" style="padding:3px 10px;font-size:12px" data-borr-borrar="${b.id}">Borrar</button>`}</span></li>`).join("")}</ul></div>`;
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-borr-abrir],[data-borr-proforma],[data-borr-borrar]"); if (!t) return;
+    const id = +(t.dataset.borrAbrir || t.dataset.borrProforma || t.dataset.borrBorrar), b = borradores.find(x => +x.id === id); if (!b) return;
+    if (t.dataset.borrAbrir) return emitirFactura({borrador: b});
+    if (t.dataset.borrProforma) { await cargarEmisor(); const d = b.datos; return abrirFactura({...d, numero: "", fecha: fechaISO(new Date()), base: b.base, emisor: emisor, proforma_ref: "P-" + b.id, lineas: (d.lineas || []).map(l => l.tipo === "titulo" ? l : {...l, total: totLinea(l)})}, "proforma"); }
+    if (!confirm(`¿Borrar el borrador de ${b.cliente || "sin cliente"}? Es un borrador: no tiene número y no deja huecos.`)) return;
+    const {error} = await sb.from("erp_borradores").delete().eq("id", b.id);
+    if (error) return aviso("No se pudo borrar: " + error.message, true);
+    borradores = borradores.filter(x => x.id !== b.id); aviso("Borrador borrado"); render();
+  });
   // Facturas vencidas y sin cobrar (para el Panel)
   window.facturasVencidas = () => facturas.filter(f => f.emitida_erp && f.estado === "emitida" && f.tipo !== "rectificativa" && f.vencimiento && f.vencimiento < fechaISO(new Date()) && !facturas.some(x => x.tipo === "rectificativa" && +x.rectifica_id === +f.id));
 })();

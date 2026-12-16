@@ -168,3 +168,27 @@ begin
 end $$;
 revoke all on function public.erp_emitir_factura(jsonb) from public, anon;
 grant execute on function public.erp_emitir_factura(jsonb) to authenticated;
+
+-- 5. Borradores: facturas en preparación, sin número. Se pueden cambiar y borrar; no cuentan en las cifras.
+--    Se pueden imprimir como «FACTURA PROFORMA» (sin validez fiscal). Al emitir, el borrador desaparece.
+create table if not exists public.erp_borradores (
+  id bigserial primary key,
+  cliente text,
+  base numeric,
+  datos jsonb not null,
+  creado_por uuid default auth.uid(),
+  creado timestamptz not null default now(),
+  actualizado timestamptz not null default now()
+);
+alter table public.erp_borradores enable row level security;
+drop policy if exists erp_borradores_director on public.erp_borradores;
+create policy erp_borradores_director on public.erp_borradores for all using (crm_es_director()) with check (crm_es_director());
+drop policy if exists lector_lee on public.erp_borradores;
+create policy lector_lee on public.erp_borradores for select using (crm_es_lector());
+drop policy if exists lector_no_inserta on public.erp_borradores;
+create policy lector_no_inserta on public.erp_borradores as restrictive for insert with check (not crm_es_lector());
+drop policy if exists lector_no_cambia on public.erp_borradores;
+create policy lector_no_cambia on public.erp_borradores as restrictive for update using (not crm_es_lector()) with check (not crm_es_lector());
+drop policy if exists lector_no_borra on public.erp_borradores;
+create policy lector_no_borra on public.erp_borradores as restrictive for delete using (not crm_es_lector());
+revoke all on public.erp_borradores from anon;
