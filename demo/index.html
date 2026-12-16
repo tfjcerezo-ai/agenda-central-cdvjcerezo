@@ -17,12 +17,14 @@
   h1 span{color:#D9B35C}
   p{color:#CFC6B4;font-size:17px;line-height:1.6;margin:0 0 14px;max-width:680px}
   .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:30px 0 22px}
-  button.rol{all:unset;cursor:pointer;display:block;background:#17140F;border:1px solid #3A3224;border-radius:14px;padding:22px;transition:.2s}
+  button.rol{all:unset;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-start;background:#17140F;border:1px solid #3A3224;border-radius:14px;padding:22px;transition:.2s}
   button.rol:hover,button.rol:focus-visible{border-color:#C9A24B;transform:translateY(-2px);box-shadow:0 12px 30px rgba(201,162,75,.18)}
   button.rol b{display:block;font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;color:#E6C877;margin-bottom:6px}
   button.rol small{display:block;color:#BDB29B;font-size:14px;line-height:1.5}
   .nota{font-size:13px;color:#8F866F;border-top:1px solid #3A3224;padding-top:16px;margin-top:8px}
-  button.rol .precio{display:block;margin-top:12px;color:#E6C877;font-weight:600;font-size:14px}
+  button.rol ul{margin:10px 0 0;padding-left:18px;color:#CFC6B4;font-size:13.5px;line-height:1.55}
+  button.rol ul+small{margin-top:8px}
+  button.rol .precio{display:block;margin-top:auto;padding-top:12px;color:#E6C877;font-weight:600;font-size:14px}
   button.quiero{all:unset;cursor:pointer;display:inline-block;background:#C9A24B;color:#14110C;font-weight:700;font-size:16px;border-radius:30px;padding:14px 28px;margin:0 0 26px}
   button.quiero:hover,button.quiero:focus-visible{background:#E6C877}
   .logo{width:92px;height:auto;margin-bottom:22px;border-radius:6px}
@@ -36,8 +38,16 @@
   <p>Cada lead con su siguiente paso y su fecha, cada propuesta con su seguimiento y cada venta con su comisión ya calculada. Sabrás cada semana qué se ha vendido, quién lo ha vendido y qué falta para llegar al objetivo.</p>
   <p>Pruébalo con una empresa ficticia: puedes tocarlo todo y nada se guarda fuera de esta pestaña.</p>
   <div class="roles" id="productos">
-    <button class="rol" data-modo="completo"><b>Sistema completo</b><small>CRM y Agenda conectados: el embudo de ventas, las reuniones y las tareas y horas de cada persona del equipo.</small><span class="precio">Desde 2.500 € de alta + 200 €/mes</span></button>
-    <button class="rol" data-modo="crm"><b>CRM comercial</b><small>Embudo por etapas, cadencia de contacto, propuestas, ventas, objetivos, cuadro de mando e informe semanal.</small><span class="precio">Desde 1.900 € de alta + 150 €/mes</span></button>
+    <button class="rol" data-modo="completo"><b>Sistema completo</b><small>Todo el CRM comercial + la agenda de cada comercial, conectada con el CRM:</small><ul>
+      <li>Vista «Hoy» con lo que toca hacer cada día</li><li>Tareas por prioridad y notas</li><li>Calendario con las reuniones del CRM</li>
+      <li>Control de horas por proyecto y lo que vale cada hora</li></ul><small>Para saber en qué se va el tiempo de tu equipo y cuánto rinde.</small><span class="precio">Desde 2.500 € de alta + 200 €/mes</span></button>
+    <button class="rol" data-modo="crm"><b>CRM comercial</b><small>Todo lo que necesita tu departamento comercial:</small><ul>
+      <li>Cuadro de mando con avisos de lo atrasado</li><li>Pipeline por etapas, con próximo paso y fecha en cada lead</li>
+      <li>Contactos, importación de leads desde Excel y calendario de reuniones</li><li>Plantillas de correo para la cadencia de contacto</li>
+      <li>Propuestas con validez y tasa de aceptación</li><li>Ventas, pagos únicos y cuotas mensuales</li>
+      <li>Comisiones de closers y setters calculadas solas</li><li>Objetivos e informe semanal en Excel, PDF o por correo</li>
+      <li>Gastos y Gestiones con proveedores y socios</li><li>Proyectos con su catálogo de tarifas</li>
+      <li>Equipo con permisos: dirección, closer, setter y solo lectura</li></ul><span class="precio">Desde 1.900 € de alta + 150 €/mes</span></button>
   </div>
   <div id="papeles" hidden>
     <p class="ceja" style="margin-top:6px">Entra como</p>
