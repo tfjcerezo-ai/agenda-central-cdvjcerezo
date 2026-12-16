@@ -200,9 +200,9 @@
     const bv = $("#ef-ventas");
     if (bv) bv.onclick = () => {
       const lista = ventasFacturables().filter(x => $("#ef-tipo").value !== "liquidacion" || x.cdv > 0), pan = $("#ef-panel-ventas");
-      if (!lista.length) { pan.innerHTML = `<p class="nota-ejemplo">No hay ventas con importe para CDV by JCerezo.</p>`; return; }
+      if (!lista.length) { pan.innerHTML = `<p class="nota-ejemplo">No hay ventas con importe para ${NEMP}.</p>`; return; }
       const liq = $("#ef-tipo").value === "liquidacion";
-      pan.innerHTML = `<div class="bloque" style="margin:6px 0 10px;max-height:260px;overflow:auto"><p style="font-size:12px;color:var(--texto3);margin:0 0 6px">${liq ? "Liquidación de comisiones: cada venta va con su importe y el % que le corresponde a CDV by JCerezo." : "Factura al cliente: cada venta va por su importe completo (de las mensuales, una cuota). Para liquidar comisiones, elige antes el tipo «Liquidación de comisiones»."} Marcadas: las pendientes de facturar.</p>
+      pan.innerHTML = `<div class="bloque" style="margin:6px 0 10px;max-height:260px;overflow:auto"><p style="font-size:12px;color:var(--texto3);margin:0 0 6px">${liq ? "Liquidación de comisiones: cada venta va con su importe y el % que le corresponde a ${NEMP}." : "Factura al cliente: cada venta va por su importe completo (de las mensuales, una cuota). Para liquidar comisiones, elige antes el tipo «Liquidación de comisiones»."} Marcadas: las pendientes de facturar.</p>
         ${lista.map((x, i) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:3px 0;font-size:13px"><input type="checkbox" data-vf="${i}" ${x.pendiente ? "checked" : ""}><span>${esc(x.v.cliente)} · ${esc(x.v.proyecto || "")}${x.mensual ? " · cuota mensual" : ""} — ${liq ? `${eur(x.base)} × ${pct(x.pct)} = <b>${eur(x.cdv)}</b>` : `<b>${eur(x.base)}</b>`}${x.v.closer ? ` <small style="color:var(--texto3)">(closer ${esc(x.v.closer)})</small>` : ""}${x.yaMes ? ` <small style="color:var(--aviso)">ya facturada este mes</small>` : !x.mensual && x.enFacturas.length ? ` <small style="color:var(--aviso)">ya en ${esc(x.enFacturas.map(f => f.numero).join(", "))}</small>` : ""}</span></label>`).join("")}
         <button type="button" class="btn btn-oro" id="ef-anadir" style="margin-top:6px">Añadir las marcadas</button></div>`;
       $("#ef-anadir").onclick = () => {

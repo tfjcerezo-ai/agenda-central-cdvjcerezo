@@ -156,7 +156,7 @@
     ["Actividad"], ["tocadosN", "Leads tocados"], ["nuevos", "Leads nuevos"], ["c1", "1.er correo (Contactado)"], ["c2", "2.º correo + catálogo (Info enviada)"], ["c3", "3.er correo (Seguimiento)"], ["cEst", "Correos (estimado a partir de notas)", 1],
     ["llN", "Llamadas a clientes nuevos"], ["llE", "Llamadas a clientes existentes"], ["llEst", "· de ellas, estimadas a partir de notas", 1], ["reuniones", "Reuniones / visitas"], ["wa", "WhatsApp enviados"],
     ["Resultados"], ["pzN", "Propuestas enviadas"], ["pzImp", "Importe de propuestas (sin IVA)", 0, 1], ["ganN", "Cierres ganados"], ["ganImp", "Importe ganado", 0, 1], ["perN", "Cierres perdidos"], ["perImp", "Importe perdido", 0, 1],
-    ["descNC", "Pasados a llamadas en frío (3 correos sin respuesta)"], ["descNCDef", "Descartados definitivos (correo + 3 llamadas)"], ["descOtros", "Otros descartes"], ["comCDV", "Comisión CDV by JCerezo", 0, 1, 1], ["comEq", "Comisiones del equipo", 0, 1]];
+    ["descNC", "Pasados a llamadas en frío (3 correos sin respuesta)"], ["descNCDef", "Descartados definitivos (correo + 3 llamadas)"], ["descOtros", "Otros descartes"], ["comCDV", typeof window !== "undefined" && window.CDV_DEMO ? "Comisión de la empresa" : "Comisión CDV by JCerezo", 0, 1, 1], ["comEq", "Comisiones del equipo", 0, 1]];
   const variacion = (a, b) => b ? Math.round((a - b) / b * 100) : (a ? null : 0);
   function filasDe(r, a, com) {
     return FILAS.filter(f => !(f[4] && com !== "todos")).map(f => f.length === 1 ? {seccion: f[0]} : {clave: f[0], texto: f[1], est: !!f[2], eur: !!f[3], actual: r[f[0]], anterior: a[f[0]], var: variacion(r[f[0]], a[f[0]])});
