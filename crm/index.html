@@ -466,6 +466,8 @@ const iniciales = (s) => String(s || "?").split(/\s+/).filter(Boolean).slice(0, 
 const esLector = () => !!yo && yo.rol === "lector";   // solo lectura: ve lo mismo que el director, la base de datos le impide cambiar nada
 const esDir = () => yo && (yo.rol === "director" || yo.rol === "lector");
 const esSocio = (proy) => !!yo && miembros.some(m => m.perfil_id === yo.id && m.socio && (!proy || m.proyecto_id === proy));
+// Socio de un proyecto (se marca en Equipo): sale elegido como setter en los contactos nuevos de ese proyecto
+const socioDeProy = (proy) => { const m = miembros.find(x => x.socio && x.proyecto_id === proy && x.perfil_id !== (yo && yo.id)); return m ? m.perfil_id : null; };
 const veVentas = () => esDir() || esSocio();
 const normNom = (n) => String(n || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const esYo = (n) => { const a = normNom(n), b = normNom(yo && yo.nombre); return !!a && (a === b || b.startsWith(a + " ") || a.startsWith(b + " ")); };
@@ -1729,7 +1731,7 @@ async function pasarAVerificacion(d, pwId, motivos, tot) {
   if (ex) { await guardarExtraSinAbrir(ex, {verificacion}); }
   else {
     const {data, error} = await sb.from("crm_leads").insert({proyecto_id: proyectos.some(p => p.id === "induvec") ? "induvec" : Object.keys(FAB_PEDIDO)[0], empresa: c.empresa || c.nombre || "Sin nombre", contacto: c.nombre || null, telefono: c.telefono || null, email: c.correo || null, cif: c.cif || null,
-      origen: "Pedido web Induvec", etapa: "Propuesta", prioridad: "alta", valor: Math.round(tot * 100) / 100, closer_id: yo.id, creado_por: yo.id, proximo_paso: "Protocolo antifraude: verificar fuente, empresa y persona y enviar verificación antes de presupuestar", proximo_paso_fecha: fechaISO(new Date()), extra: {verificacion}}).select().single();
+      origen: "Pedido web Induvec", etapa: "Propuesta", prioridad: "alta", valor: Math.round(tot * 100) / 100, closer_id: yo.id, setter_id: socioDeProy("induvec"), creado_por: yo.id, proximo_paso: "Protocolo antifraude: verificar fuente, empresa y persona y enviar verificación antes de presupuestar", proximo_paso_fecha: fechaISO(new Date()), extra: {verificacion}}).select().single();
     if (error) return "No se pudo crear el cliente: " + error.message;
     l = data; leads.unshift(l);
   }
@@ -2191,7 +2193,8 @@ function importarLeads() {
     const {nuevos, completar, repes} = clasificarImport(r.datos, $("#imp-proy").value); const comp = completar.length - repes.length;
     el.innerHTML = `<b>${nuevos.length}</b> leads nuevos${comp ? ` · <b>${comp}</b> ya existentes a los que se añadirán los datos que les faltan` : ""}${repes.length ? ` · ${repes.length} sin cambios` : ""}. Columnas reconocidas: ${r.columnas.join(", ")}.${r.otras.length ? `<br>Otras columnas que se guardan en la ficha: ${esc(r.otras.join(", "))}.` : ""}${nuevos[0] ? `<br>Primero: ${esc(nuevos[0].empresa)}${nuevos[0].contacto ? " · " + esc(nuevos[0].contacto) : ""}${nuevos[0].telefono ? " · " + esc(nuevos[0].telefono) : ""}` : ""}`;
   };
-  $("#imp-texto").oninput = resumen; $("#imp-proy").onchange = resumen;
+  $("#imp-texto").oninput = resumen; const ponSocioImp = () => { const x = $("#imp-setter"); if (x) x.value = socioDeProy($("#imp-proy").value) || ""; };
+  $("#imp-proy").onchange = () => { ponSocioImp(); resumen(); }; ponSocioImp();
   $("#imp-plantilla").onclick = (e) => { e.preventDefault(); plantillaLeads(); };
   $("#imp-archivo").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; if (/\.xlsx?$/i.test(f.name)) { try { $("#imp-texto").value = await excelATexto(f); resumen(); } catch (err) { aviso("No se pudo leer el Excel: " + err.message, true); } return; } let t = await f.text(); if (t.includes("�")) t = new TextDecoder("windows-1252").decode(await f.arrayBuffer()); $("#imp-texto").value = t; resumen(); };
 }
@@ -2255,7 +2258,8 @@ function nuevoLead() {
     leads.unshift(data); aviso("Lead creado");
   }, "Crear lead");
   const pintarProds = () => { $("#n-prods-caja").innerHTML = selectorProductos("n", $("#n-proy").value, []); };
-  $("#n-proy").onchange = pintarProds; pintarProds();
+  const ponSocio = () => { const s = $("#n-setter"); if (s) s.value = socioDeProy($("#n-proy").value) || ""; };
+  $("#n-proy").onchange = () => { pintarProds(); ponSocio(); }; pintarProds(); ponSocio();
 }
 
 /* ===== FICHA DEL LEAD ===== */
