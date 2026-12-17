@@ -746,7 +746,7 @@ async function cargarTodo() {
   const pFact = esDir() ? sb.from("facturas").select("*").order("fecha") : null;
   const r = await Promise.all(pet);
   const e = r.find(x => x.error); if (e) return fallo(e.error, "Error al cargar datos");
-  proyectos = r[0].data; miembros = r[1].data; equipo = r[2].data; leads = r[3].data; reuniones = r[4].data;
+  proyectos = r[0].data.filter(p => p.estado !== "Archivado"); miembros = r[1].data; equipo = r[2].data; leads = r[3].data; reuniones = r[4].data;
   if (!esDir() && esSocio()) { const v = await sb.from("ventas").select("*").order("id"); ventas = v.error ? [] : (v.data || []).map(escalarVenta); }
   const pr = await sb.from("crm_productos").select("*").order("orden"); productos = pr.error ? [] : pr.data || [];
   const co = await sb.from("crm_compras").select("*").order("fecha", {ascending: false}); compras = co.error ? [] : co.data || [];
