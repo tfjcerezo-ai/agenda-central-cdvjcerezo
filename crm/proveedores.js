@@ -21,6 +21,8 @@
   window.proveedoresPendientes = () => abiertos().filter(a => a.fecha && difDias(a.fecha) <= 0).length;
   const porFecha = (a, b) => (a.fecha || "9").localeCompare(b.fecha || "9") || a.id - b.id;
   const deProv = (l, id) => l.filter(x => x.proveedor_id === id);
+  // Contacto que recibe los pedidos de un fabricante: el primero de su ficha que tenga correo
+  window.contactoProveedor = (nombre) => { const n = (t) => String(t || "").trim().toLowerCase(), p = (provs || []).find(x => x.activo !== false && n(x.nombre) === n(nombre)), cs = p ? deProv(contactos, p.id) : []; return cs.find(c => c.email) || cs[0] || null; };
   const tel = (t) => String(t).replace(/\([^)]*\)/g, "").replace(/[^\d+]/g, "");
 
   function filaAsunto(a, conProv) {

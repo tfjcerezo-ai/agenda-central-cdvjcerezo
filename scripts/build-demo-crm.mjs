@@ -21,7 +21,7 @@ if (!s.includes(tv)) throw new Error("No encuentro tiposDe");
 s = s.replace(tv, 'const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [...new Set(leads.filter(l => l.proyecto_id === proyId && l.tipo_cliente).map(l => l.tipo_cliente))].sort((a, b) => a.localeCompare(b, "es"));');
 // Los contactos reales de los fabricantes no van en la demo, tampoco en el código de la página
 const antes = s;
-s = s.replace(/(const FAB_PEDIDO = \{)([\s\S]*?)(\n\};)/, (_, i, c, f) => i + c.replace(/email: "[^"]*"/g, 'email: "pedidos@fabricante.ejemplo"').replace(/dest: "[^"]*"/g, 'dest: "Dirección comercial"') + f);
+s = s.replace(/(const FAB_PEDIDO = \{)([\s\S]*?)(\n\};)/, (_, i, c, f) => i + c.replace(/get email\(\) \{[^}]*\}/g, 'email: "pedidos@fabricante.ejemplo"').replace(/get dest\(\) \{[^}]*\}/g, 'dest: "Dirección comercial"') + f);
 if (s === antes) throw new Error("No encuentro FAB_PEDIDO");
 mkdirSync(new URL("../demo/crm/", import.meta.url), {recursive: true});
 writeFileSync(new URL("../demo/crm/index.html", import.meta.url), s);

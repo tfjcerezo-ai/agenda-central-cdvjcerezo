@@ -387,7 +387,7 @@ td.num{white-space:nowrap}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/crm/informe-nucleo.js?v=110"></script>
 <script src="/crm/relaciones.js?v=6"></script>
-<script src="/crm/proveedores.js?v=1"></script>
+<script src="/crm/proveedores.js?v=2"></script>
 <script src="/crm/lib/qrcode.js?v=1"></script>
 <script src="/crm/erp.js?v=12"></script>
 <script>
@@ -1611,6 +1611,8 @@ function imprimirPresupuesto(l, d) {
 
 /* ===== PEDIDOS INDUVEC: pedido web → un pedido por fabricante (José Bernad / CAYFI) ===== */
 let pedidosWeb = [];   // solo director: pedidos recibidos desde induvec.com pendientes de revisar (crm_pedidos_web)
+/* El código es público: el nombre y el correo de cada fabricante se leen de Proveedores (base privada), nunca van aquí */
+const contactoFab = (corto) => { const c = (window.contactoProveedor && contactoProveedor(corto)) || {}; return {email: c.email || "", dest: c.nombre ? [c.nombre, c.cargo].filter(Boolean).join(" · ") : "Departamento comercial"}; };
 const FAB_PEDIDO = {
   "jose-bernad": {nombre: "José Bernad, S.L.", corto: "José Bernad", pref: "JB", color: "#F2B705", email: "pedidos@fabricante.ejemplo", dest: "Dirección comercial",
     cond: [["Suministro y factura", "José Bernad, S.L. sirve el material y factura directamente al cliente."], ["Precios", "Tarifa de instalador, sin IVA."], ["Portes", "Debidos, a cargo del cliente."],
