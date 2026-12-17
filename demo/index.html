@@ -22,9 +22,15 @@
   button.rol b{display:block;font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;color:#E6C877;margin-bottom:6px}
   button.rol small{display:block;color:#BDB29B;font-size:14px;line-height:1.5}
   .nota{font-size:13px;color:#8F866F;border-top:1px solid #3A3224;padding-top:16px;margin-top:8px}
-  button.rol ul{margin:10px 0 0;padding-left:18px;color:#CFC6B4;font-size:13.5px;line-height:1.55}
-  button.rol ul+small{margin-top:8px}
-  button.rol .precio{display:block;margin-top:auto;padding-top:12px;color:#E6C877;font-weight:600;font-size:14px}
+  .valor{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px}
+  .valor li{font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(22px,3.4vw,28px);line-height:1.2;color:#E6C877;border-left:3px solid #C9A24B;padding-left:14px}
+  .producto{background:#17140F;border:1px solid #C9A24B;border-radius:14px;padding:24px;margin:28px 0 30px}
+  .producto h2{font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(28px,4.4vw,36px);line-height:1.1;margin:0 0 16px;font-weight:600}
+  .partes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+  .partes h3{margin:0 0 6px;color:#E6C877;font-size:16px}
+  .partes ul{margin:0;padding-left:18px;color:#CFC6B4;font-size:14px;line-height:1.55}
+  .oferta{margin:20px 0 6px;font-size:20px;color:#F3ECDD}.oferta b{color:#E6C877}
+  .letra{font-size:13px;color:#BDB29B;margin:0;max-width:none}
   button.quiero{all:unset;cursor:pointer;display:inline-block;background:#C9A24B;color:#14110C;font-weight:700;font-size:16px;border-radius:30px;padding:14px 28px;margin:0 0 26px}
   button.quiero:hover,button.quiero:focus-visible{background:#E6C877}
   .logo{width:92px;height:auto;margin-bottom:22px;border-radius:6px}
@@ -37,46 +43,46 @@
   <h1>Tu equipo comercial, <span>bajo control</span></h1>
   <p>Cada lead con su siguiente paso y su fecha, cada propuesta con su seguimiento y cada venta con su comisión ya calculada. Sabrás cada semana qué se ha vendido, quién lo ha vendido y qué falta para llegar al objetivo.</p>
   <p>Pruébalo con una empresa ficticia: puedes tocarlo todo y nada se guarda fuera de esta pestaña.</p>
-  <div class="roles" id="productos">
-    <button class="rol" data-modo="completo"><b>Sistema completo</b><small>Todo el CRM comercial + la agenda de cada comercial, conectada con el CRM:</small><ul>
-      <li>Vista «Hoy» con lo que toca hacer cada día</li><li>Tareas por prioridad y notas</li><li>Calendario con las reuniones del CRM</li>
-      <li>Control de horas por proyecto y lo que vale cada hora</li></ul><small>Para saber en qué se va el tiempo de tu equipo y cuánto rinde.</small><span class="precio">Desde 2.500 € de alta + 200 €/mes</span></button>
-    <button class="rol" data-modo="crm"><b>CRM comercial</b><small>Todo lo que necesita tu departamento comercial:</small><ul>
-      <li>Cuadro de mando con avisos de lo atrasado</li><li>Pipeline por etapas, con próximo paso y fecha en cada lead</li>
-      <li>Contactos, importación de leads desde Excel y calendario de reuniones</li><li>Plantillas de correo para la cadencia de contacto</li>
-      <li>Propuestas con validez y tasa de aceptación</li><li>Ventas, pagos únicos y cuotas mensuales</li>
-      <li>Comisiones de closers y setters calculadas solas</li><li>Objetivos e informe semanal en Excel, PDF o por correo</li>
-      <li>Gastos y Gestiones con proveedores y socios</li><li>Proyectos con su catálogo de tarifas</li>
-      <li>Equipo con permisos: dirección, closer, setter y solo lectura</li></ul><span class="precio">Desde 1.900 € de alta + 150 €/mes</span></button>
-  </div>
-  <div id="papeles" hidden>
-    <p class="ceja" style="margin-top:6px">Entra como</p>
-    <div class="roles">
-      <button class="rol" data-rol="director"><b>Directora comercial</b><small>Lo ve todo: equipo, ventas, comisiones, objetivos e informes.</small></button>
-      <button class="rol" data-rol="closer"><b>Closer</b><small>Su cartera de oportunidades, reuniones y propuestas.</small></button>
-      <button class="rol" data-rol="setter"><b>Setter</b><small>Captación: primeros contactos, correos, llamadas y paso a reunión.</small></button>
+  <ul class="valor">
+    <li>¿Cuántas ventas se te escapan al mes por no hacer seguimiento?</li>
+    <li>¿Cuánto tiempo pierdes cada semana con facturas y Excel?</li>
+  </ul>
+  <section class="producto" aria-labelledby="t-producto">
+    <h2 id="t-producto">Todo en uno: CRM + ERP + Agenda</h2>
+    <div class="partes">
+      <div><h3>CRM</h3><ul>
+        <li>Cuadro de mando con avisos de lo atrasado</li><li>Pipeline por etapas, con próximo paso y fecha en cada lead</li>
+        <li>Propuestas con validez y tasa de aceptación</li><li>Plantillas de correo e importación de leads desde Excel</li>
+        <li>Proveedores, con sus contactos y asuntos pendientes</li><li>Objetivos e informe semanal en Excel, PDF o por correo</li>
+        <li>Permisos para dirección, closer, setter y solo lectura</li></ul></div>
+      <div><h3>ERP</h3><ul>
+        <li>Ventas, pagos únicos y cuotas mensuales</li><li>Comisiones de closers y setters calculadas solas</li>
+        <li>Cobros y facturas vencidas a la vista</li><li>Gastos, beneficio, IVA e IRPF</li></ul></div>
+      <div><h3>Agenda</h3><ul>
+        <li>Vista «Hoy» con lo que toca hacer cada día</li><li>Tareas por prioridad y notas</li>
+        <li>Calendario con las reuniones del CRM</li><li>Control de horas por proyecto</li></ul></div>
     </div>
+    <p class="oferta">Oferta de lanzamiento: <b>desde 69 €/mes</b></p>
+    <p class="letra">Sin IVA. Cuota con 1 usuario durante los 6 primeros meses; después, 99 €/mes. Cada usuario extra, 15 €/mes. La instalación, con tus etapas, tus productos y tu equipo, va aparte: pídenos presupuesto sin compromiso.</p>
+  </section>
+  <p class="ceja" style="margin-top:6px">Entra en la demo como</p>
+  <div class="roles">
+    <button class="rol" data-rol="director"><b>Directora comercial</b><small>Lo ve todo: equipo, ventas, comisiones, objetivos e informes.</small></button>
+    <button class="rol" data-rol="closer"><b>Closer</b><small>Su cartera de oportunidades, reuniones y propuestas.</small></button>
+    <button class="rol" data-rol="setter"><b>Setter</b><small>Captación: primeros contactos, correos, llamadas y paso a reunión.</small></button>
   </div>
-  <p style="font-size:13px;color:#8F866F;margin:-8px 0 22px">Precios sin IVA. Incluye la puesta en marcha con tus etapas, tus productos y tu equipo.</p>
   <button class="quiero" type="button" onclick="window.CDV_QUIERO && CDV_QUIERO()">Quiero esto para mi empresa</button>
   <p class="nota">Datos inventados: empresas, personas, teléfonos y correos no existen. Para verlo con tu caso real, escribe a javier@cdvbyjcerezo.com.</p>
   <p class="nota" style="border:0;padding-top:0">Este enlace es personal. Para atenderte mejor registramos cuándo abres la demo, cuánto tiempo la usas y qué pantallas visitas. No usamos cookies ni recogemos otros datos. Responsable: Javier Cerezo Martínez (CDV by JCerezo), javier@cdvbyjcerezo.com, a quien puedes pedir acceso o supresión de estos datos.</p>
 </main>
 <script>
   addEventListener("cdv-demo-acceso", (ev) => { const e = ev.detail && ev.detail.empresa; if (e) { const c = document.querySelector(".ceja"); c.textContent = "Demo para " + e; } });
-  let modo = null;
   const entrar = (rol) => {
-    try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", rol); sessionStorage.setItem("cdv_demo_modo", modo); }
+    try { ["demo:db", "demo:ls"].forEach(k => sessionStorage.removeItem(k)); sessionStorage.setItem("cdv_demo", rol); sessionStorage.setItem("cdv_demo_modo", "completo"); }
     catch (e) { alert("Tu navegador no permite guardar datos de la sesión, y la demo los necesita."); return; }
-    location.href = modo === "agenda" ? "/demo/agenda/" : "/demo/crm/";
+    location.href = "/demo/crm/";
   };
-  document.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => {
-    modo = b.dataset.modo;
-    document.querySelectorAll("[data-modo]").forEach(x => x.style.borderColor = x === b ? "#C9A24B" : "");
-    if (modo === "agenda") return entrar("director");
-    const p = document.getElementById("papeles"); p.hidden = false; p.scrollIntoView({behavior: "smooth", block: "nearest"});
-  });
-  document.querySelectorAll("[data-rol]").forEach(b => b.onclick = () => modo && entrar(b.dataset.rol));
+  document.querySelectorAll("[data-rol]").forEach(b => b.onclick = () => entrar(b.dataset.rol));
 </script>
 </body>
 </html>

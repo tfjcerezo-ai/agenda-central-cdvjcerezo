@@ -9,8 +9,8 @@ const i = s.indexOf("<head>") + "<head>".length;
 s = s.slice(0, i) + `
 <meta name="robots" content="noindex">
 <script>/* DEMO del CRM: copia generada por scripts/build-demo-crm.mjs. No conecta con Supabase. */
-try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "crm"); } } catch (e) {}
-document.write('<script src="/demo/acceso.js?v=3"><\\/script><script src="/demo/datos.js?v=7"><\\/script><script src="/demo/demo.js?v=8"><\\/script>');</script>` + s.slice(i);
+try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "completo"); } } catch (e) {}
+document.write('<script src="/demo/acceso.js?v=3"><\\/script><script src="/demo/datos.js?v=8"><\\/script><script src="/demo/demo.js?v=9"><\\/script>');</script>` + s.slice(i);
 s = s.replace("<title>", "<title>Demo · ");
 // La demo no lleva las demos personales del CRM real (enlaces y seguimiento de clientes)
 if (!s.includes('<script src="/crm/demos.js?v=1"></script>')) throw new Error("No encuentro demos.js");
@@ -19,6 +19,10 @@ s = s.replace(/\n<script src="\/crm\/demos\.js\?v=\d+"><\/script>/, "");
 const tv = "const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];";
 if (!s.includes(tv)) throw new Error("No encuentro tiposDe");
 s = s.replace(tv, 'const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [...new Set(leads.filter(l => l.proyecto_id === proyId && l.tipo_cliente).map(l => l.tipo_cliente))].sort((a, b) => a.localeCompare(b, "es"));');
+// Los contactos reales de los fabricantes no van en la demo, tampoco en el código de la página
+const antes = s;
+s = s.replace(/(const FAB_PEDIDO = \{)([\s\S]*?)(\n\};)/, (_, i, c, f) => i + c.replace(/email: "[^"]*"/g, 'email: "pedidos@fabricante.ejemplo"').replace(/dest: "[^"]*"/g, 'dest: "Dirección comercial"') + f);
+if (s === antes) throw new Error("No encuentro FAB_PEDIDO");
 mkdirSync(new URL("../demo/crm/", import.meta.url), {recursive: true});
 writeFileSync(new URL("../demo/crm/index.html", import.meta.url), s);
 console.log("demo/crm/index.html generado");

@@ -32,7 +32,7 @@
     const q = buscar.toLowerCase();
     const ls = rels.filter(r => (filtroEmp === "todas" || r.empresa === filtroEmp) && (!q || (r.nombre + " " + (r.persona || "") + " " + r.tipo).toLowerCase().includes(q)));
     const hoyN = ls.filter(r => !["Finalizada", "Descartada"].includes(r.estado) && r.proximo_paso_fecha && difDias(r.proximo_paso_fecha) <= 0).length;
-    return `<div class="cabecera"><div><h2>Gestiones</h2><div class="sub">Fabricantes, proveedores, equipo comercial, socios y negociaciones · no son ventas: los posibles clientes van al Pipeline${hoyN ? ` · <b style="color:var(--aviso)">${hoyN} para hoy o atrasadas</b>` : ""}</div></div>
+    return `<div class="cabecera"><div><h2>Gestiones</h2><div class="sub">Equipo comercial, socios, colaboradores y negociaciones · los fabricantes y proveedores van en Proveedores, y los posibles clientes, en el Pipeline${hoyN ? ` · <b style="color:var(--aviso)">${hoyN} para hoy o atrasadas</b>` : ""}</div></div>
       <div class="filtros">${DEMO ? "" : ["todas", ...EMPRESAS].map(e => `<button class="chip" data-rel-emp="${e}" aria-pressed="${filtroEmp === e}">${e === "todas" ? "Todas" : esc(e)}</button>`).join("")}
       <input class="entrada buscar" id="rel-buscar" type="search" placeholder="Buscar" value="${esc(buscar)}" style="max-width:200px">
       ${esLector() ? "" : `<button class="btn btn-oro" data-rel-nueva>+ Nueva gestión</button>`}</div></div>
@@ -41,7 +41,7 @@
   };
 
   function formulario(r) {
-    r = r || {empresa: EMPRESAS[0], tipo: "Proveedor", estado: "Pendiente"};
+    r = r || {empresa: EMPRESAS[0], tipo: "Colaborador", estado: "Pendiente"};
     const op = (arr, v) => arr.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
     const his = r.id ? act.filter(a => a.relacion_id === r.id) : [];
     return `<h3 style="margin-top:0">${r.id ? esc(r.nombre) : "Nueva gestión"}</h3>

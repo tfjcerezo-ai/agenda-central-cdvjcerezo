@@ -224,6 +224,21 @@ window.CDV_DEMO_DATOS = function () {
   return {tareas, eventos, notas, registros, fin_personal, fin_familiar, crm_perfiles, crm_proyectos, crm_miembros, crm_productos, crm_catalogo, crm_catalogo_neta, crm_leads, crm_actividad, crm_presupuestos, crm_compras, ventas, crm_reuniones,
     crm_objetivos, crm_plantillas, gastos, gastos_recurrentes: [], impuestos: [], facturas, crm_documentos: [], crm_pedidos_web: [],
     erp_borradores: [], erp_registros: [],
+    // Proveedores inventados de la empresa de la demo
+    crm_proveedores: [
+      {id: 1, empresa: "Empresa Demo", nombre: "Climatec Fabricación", tipo: "Fabricante", ubicacion: "Zaragoza", web: null, productos: "Equipos de aire acondicionado y bombas de calor", notas: null, activo: true, creado: ts(-60), actualizado: ts(-2)},
+      {id: 2, empresa: "Empresa Demo", nombre: "Conductos Ebro", tipo: "Proveedor", ubicacion: "Huesca", web: null, productos: "Conductos, rejillas y soportes", notas: "Pedidos antes de las 12 h para salir el mismo día.", activo: true, creado: ts(-55), actualizado: ts(-5)},
+    ],
+    crm_proveedores_contactos: [
+      {id: 1, proveedor_id: 1, nombre: "Raquel Soto", cargo: "Directora comercial", zona: "España", telefono: "600 000 001", email: "raquel.soto@climatec.ejemplo", creado: ts(-60)},
+      {id: 2, proveedor_id: 1, nombre: "Bruno Neves", cargo: "Delegado", zona: "Portugal", telefono: "600 000 002", email: "bruno.neves@climatec.ejemplo", creado: ts(-60)},
+      {id: 3, proveedor_id: 2, nombre: "Inés Laborda", cargo: "Atención a instaladores", zona: null, telefono: "600 000 003", email: "ines.laborda@conductosebro.ejemplo", creado: ts(-55)},
+    ],
+    crm_proveedores_asuntos: [
+      {id: 1, proveedor_id: 1, contacto_id: 1, asunto: "Recibir el presupuesto de los equipos del Hotel Mirador", estado: "Esperando respuesta", fecha: d(0), notas: null, hecho: null, creado: ts(-3), actualizado: ts(-3)},
+      {id: 2, proveedor_id: 1, contacto_id: 2, asunto: "Pedir la tarifa del año que viene", estado: "Por hacer", fecha: d(4), notas: null, hecho: null, creado: ts(-2), actualizado: ts(-2)},
+      {id: 3, proveedor_id: 2, contacto_id: 3, asunto: "Confirmar el plazo de los conductos de Torre Levante", estado: "Esperando respuesta", fecha: null, notas: null, hecho: null, creado: ts(-5), actualizado: ts(-5)},
+    ],
     // ERP: datos fiscales inventados de la empresa de la demo
     erp_emisor: [{id: 1, nombre: "Empresa Demo S.L.", nombre_comercial: "Empresa Demo", direccion: "Calle del Ejemplo 1, 2.º", cp: "28000", ciudad: "Madrid", provincia: "Madrid",
       telefono: "600 000 000", nif: "B00000000", forma_pago: "Transferencia", iban: "ES00 0000 0000 0000 0000 0000", irpf_pct: 0, iva_pct: 21, verifactu_activo: false}]};

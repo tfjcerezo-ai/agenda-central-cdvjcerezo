@@ -354,6 +354,7 @@ td.num{white-space:nowrap}
       <button data-vista="propuestas">Propuestas</button>
       <button data-vista="ventas" data-solo-director hidden>Ventas</button><button data-vista="informe" data-solo-director hidden>Informe</button>
       <button data-vista="gastos" data-solo-director hidden>Gastos</button>
+      <button data-vista="proveedores" data-solo-director hidden>Proveedores</button>
       <button data-vista="relaciones" data-solo-director hidden>Gestiones</button>
       <button data-vista="proyectos">Proyectos</button>
       <button data-vista="equipo" data-solo-director hidden>Equipo <span class="cuenta" id="c-equipo"></span></button>
@@ -372,7 +373,8 @@ td.num{white-space:nowrap}
     <button data-vista="proyectos">Proyectos</button>
     <button data-vista="ventas" data-solo-director hidden>Ventas</button><button data-vista="informe" data-solo-director hidden>Informe</button>
     <button data-vista="gastos" data-solo-director hidden>Gastos</button>
-    <button data-vista="relaciones" data-solo-director hidden>Gestiones</button>
+    <button data-vista="proveedores" data-solo-director hidden>Proveedores</button>
+      <button data-vista="relaciones" data-solo-director hidden>Gestiones</button>
     <button data-vista="equipo" data-solo-director hidden>Equipo</button>
   </div>
   <main class="principal" id="principal"></main>
@@ -381,7 +383,8 @@ td.num{white-space:nowrap}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/crm/informe-nucleo.js?v=110"></script>
 <script src="/crm/demos.js?v=1"></script>
-<script src="/crm/relaciones.js?v=5"></script>
+<script src="/crm/relaciones.js?v=6"></script>
+<script src="/crm/proveedores.js?v=1"></script>
 <script src="/crm/lib/qrcode.js?v=1"></script>
 <script src="/crm/erp.js?v=12"></script>
 <script>
@@ -725,6 +728,7 @@ async function arrancar() {
   $("#pie-usuario").innerHTML = `${esc(yo.nombre)} · ${{director: "Director", closer: "Closer", setter: "Setter", lector: "Solo lectura"}[yo.rol]}<br><a href="#" id="salir" style="color:var(--oro-claro)">Cerrar sesión</a>`;
   $("#salir").onclick = (e) => { e.preventDefault(); salir(); };
   document.querySelectorAll("[data-solo-director]").forEach(b => b.hidden = !esDir());
+  if (esDir() && window.cargarProveedores) cargarProveedores().then(() => { if (vista === "panel") render(); });
   if (esDir() && window.cargarRelaciones) cargarRelaciones().then(() => { if (vista === "panel") render(); });
   await cargarTodo();
   document.querySelectorAll('[data-vista="ventas"][data-solo-director]').forEach(b => b.hidden = !veVentas());
@@ -788,7 +792,9 @@ function render() {
   if (vista === "calendario") m.innerHTML = vCalendario();
   if (vista === "informe" && esDir()) m.innerHTML = vInforme();
   if (vista === "relaciones" && esDir() && window.vRelaciones) m.innerHTML = vRelaciones();
+  if (vista === "proveedores" && esDir() && window.vProveedores) m.innerHTML = vProveedores();
   enlazar(m);
+  if (vista === "proveedores" && window.enlazarProveedores) enlazarProveedores(m);
   if (vista === "relaciones" && window.enlazarRelaciones) enlazarRelaciones(m);
 }
 
@@ -890,6 +896,7 @@ function vPanel() {
     <div class="cifra"><div class="etiq">Valor ponderado</div><div class="num">${eur(pond)}</div><div class="det">según la probabilidad de cada etapa</div></div>
     <div class="cifra ${venc.length ? "alerta" : "bien"}"><div class="etiq">Pasos vencidos</div><div class="num">${venc.length}</div><div class="det">${venc.length ? "leads sin actualizar" : "todo al día"}${sinPaso.length ? ` · ${sinPaso.length} sin próximo paso` : ""}</div></div>
     ${esDir() && window.facturasVencidas && facturasVencidas().length ? `<div class="cifra alerta" data-vista="ventas" style="cursor:pointer"><div class="etiq">Facturas vencidas</div><div class="num">${facturasVencidas().length}</div><div class="det">${eur(facturasVencidas().reduce((s, f) => s + (+f.total || 0), 0))} sin cobrar · ver →</div></div>` : ""}
+    ${esDir() && window.proveedoresPendientes && proveedoresPendientes() ? `<div class="cifra alerta" data-vista="proveedores" style="cursor:pointer"><div class="etiq">Proveedores</div><div class="num">${proveedoresPendientes()}</div><div class="det">asuntos para hoy o atrasados · ver →</div></div>` : ""}
     ${esDir() && window.relacionesPendientes && relacionesPendientes() ? `<div class="cifra alerta" data-vista="relaciones" style="cursor:pointer"><div class="etiq">Gestiones</div><div class="num">${relacionesPendientes()}</div><div class="det">gestiones para hoy o atrasadas · ver →</div></div>` : ""}
     ${esDir() ? `<div class="cifra bien" data-vista="ventas" style="cursor:pointer"><div class="etiq">Ventas cerradas</div><div class="num">${ventas.filter(v => !ventaAnulada(v)).length}</div><div class="det">${eur(ventas.filter(v => !ventaAnulada(v)).reduce((s, v) => s + (+v.importe || 0), 0))} · ver ventas →</div></div>` : `<div class="cifra bien"><div class="etiq">Ganados</div><div class="num">${ganados.length}</div><div class="det">${eur(ganados.reduce((s, l) => s + (+l.valor || 0), 0))}</div></div>`}
   </section>

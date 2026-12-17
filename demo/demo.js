@@ -136,7 +136,7 @@
     const filas = tabla(t);
     if (yo.rol === "director") return filas;
     const misProy = tabla("crm_miembros").filter(m => m.perfil_id === yo.id).map(m => m.proyecto_id);
-    if (["ventas", "gastos", "gastos_recurrentes", "impuestos", "facturas", "crm_catalogo_neta", "crm_pedidos_web", "crm_objetivos"].includes(t)) return [];
+    if (["ventas", "gastos", "gastos_recurrentes", "impuestos", "facturas", "crm_catalogo_neta", "crm_pedidos_web", "crm_objetivos", "crm_proveedores", "crm_proveedores_contactos", "crm_proveedores_asuntos"].includes(t)) return [];
     if (t === "crm_leads") return filas.filter(l => misProy.includes(l.proyecto_id) && (yo.rol !== "setter" || l.setter_id === yo.id || !l.setter_id));
     if (t === "crm_perfiles") return filas.filter(p => p.id === yo.id);
     if (["crm_actividad", "crm_compras", "crm_presupuestos", "crm_documentos"].includes(t)) { const ids = new Set(visibles("crm_leads").map(l => l.id)); return filas.filter(x => ids.has(x.lead_id)); }
@@ -328,8 +328,8 @@
     d.querySelector("#demo-reset").onclick = () => { if (confirm("¿Volver a los datos de ejemplo del principio?")) { SS.removeItem(DB_KEY); location.reload(); } };
     d.querySelector("#demo-salir").onclick = salir;
     d.querySelector("#demo-quiero-b").onclick = () => window.CDV_QUIERO && window.CDV_QUIERO();
-    // Qué producto se está enseñando: completo (CRM + Agenda), solo CRM o solo Agenda
-    const MODO = SS.getItem("cdv_demo_modo") || "crm", enCRM = location.pathname.startsWith("/demo/crm");
+    // Producto único (16-12-2026): CRM + ERP + Agenda. Las demos antiguas abiertas en otro modo siguen funcionando.
+    const MODO = SS.getItem("cdv_demo_modo") || "completo", enCRM = location.pathname.startsWith("/demo/crm");
     if (enCRM) document.querySelectorAll(".ir-agenda").forEach(b => { if (MODO === "completo") b.onclick = () => { location.href = "/demo/agenda/"; }; else b.style.display = "none"; });
     else document.querySelectorAll('button[title="Abrir el CRM"]').forEach(b => { if (MODO !== "completo") b.style.display = "none"; });
   }
