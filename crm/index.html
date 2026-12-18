@@ -418,7 +418,9 @@ const fondoEtapa = (i) => `background:color-mix(in srgb, var(--oro) ${OPAC_ETAPA
 const PROB = {Nuevo:5,"No contesta":3,Contactado:20,"Info enviada":25,Seguimiento:30,"Reunión":40,Propuesta:50,"Negociación":65,[GANADO]:100,[PERDIDO]:0,[NO_INTERESA]:0};
 const MOT_NC_CORREO = "No contacto por correo", MOT_NC_TOTAL = "No contacto (correo + 3 llamadas)";
 const MOTIVOS_NO = ["No le interesa","No contesta / sin respuesta",MOT_NC_CORREO,MOT_NC_TOTAL,"No cualifica / no es el perfil","Ya tiene proveedor","Otro"];
-const ORIGENES = ["Manual","Koenraad","Cualificador CEREZUS","Base de datos","Campaña de mailing","Instagram","Facebook","LinkedIn","Web","Referido","Cliente existente","Llamada en frío","Evento","Otro"];
+// CEREZUS (doc sistemas/44, encargo 4): se oculta en la demo y en los CRM de clientes (window.CDV_SIN_CEREZUS = true). En el CRM de CDV by JCerezo sigue igual.
+const CON_CEREZUS = !(window.CDV_DEMO || window.CDV_SIN_CEREZUS);
+const ORIGENES = ["Manual","Koenraad",...(CON_CEREZUS ? ["Cualificador CEREZUS"] : []),"Base de datos","Campaña de mailing","Instagram","Facebook","LinkedIn","Web","Referido","Cliente existente","Llamada en frío","Evento","Otro"];
 const MOTIVOS = ["Precio","Eligió la competencia","Sin presupuesto ahora","No era el momento","No responde tras la propuesta","Otro"];
 const TIPOS_NOTA = {nota:"Nota",llamada:"Llamada",correo:"Correo",reunion:"Reunión / visita",whatsapp:"WhatsApp",etapa:"Cambio de etapa",paso:"Próximo paso",asignacion:"Asignación"};
 
@@ -949,7 +951,7 @@ function filtrados() {
     .filter(l => filtroPersona === "todos" || (filtroPersona === "sin" ? !l.closer_id && !l.setter_id : l.closer_id === filtroPersona || l.setter_id === filtroPersona))
     .filter(l => filtroPrio === "todas" || (l.prioridad || "media") === filtroPrio)
     .filter(l => filtroTipo === "todos" || (filtroTipo === "sin" ? !l.tipo_cliente : filtroTipo === "Cliente final" ? /^Cliente final/.test(l.tipo_cliente || "") : l.tipo_cliente === filtroTipo))
-    .filter(l => !soloCerezus || !!cerezusDe(l))
+    .filter(l => !CON_CEREZUS || !soloCerezus || !!cerezusDe(l))
     .filter(l => !q || [l.empresa, l.contacto, l.email, l.telefono].join(" ").toLowerCase().includes(q));
 }
 function infoReunionLead(l) {
@@ -1074,7 +1076,7 @@ function vPipeline() {
   const personas = esDir() ? perfiles.filter(p => p.activo) : [];
   const conmutador = `<div class="filtros" role="group" aria-label="Vista"><button class="chip" data-vpipe="tablero" aria-pressed="${vistaPipe !== "lista"}">Tablero</button><button class="chip" data-vpipe="lista" aria-pressed="${vistaPipe === "lista"}">Lista</button></div>`;
   return `<div class="cabecera"><div><h2>Pipeline</h2><div class="sub">${Ls.filter(esActivo).length} leads abiertos${vg.length ? ` · ${vg.length} ventas cerradas` : ""} · pulsa uno para ver y actualizar</div></div><div class="filtros"><button class="btn" data-exportar-pipe title="Descarga en Excel los leads que estás viendo (con los filtros aplicados) para analizarlos">⬇ Exportar</button><button class="btn" data-hoy title="Lo que tienes que hacer hoy y lo atrasado, de todas las etapas">📞 Hoy <b>${Ls.filter(l => esActivo(l) && difDias(l.proximo_paso_fecha) !== null && difDias(l.proximo_paso_fecha) <= 0).length}</b></button>${conmutador}${esDir() ? `<button class="btn" data-importar-leads>⬆ Importar leads</button>` : ""}<button class="btn btn-oro" data-nuevo-lead>+ Nuevo lead</button></div></div>
-  <div class="barra-herr"><div class="izq">${chipsProyecto("fproy", filtroProy)}<div class="filtros" role="group" aria-label="Prioridad" style="margin-top:8px">${[["todas", "Toda prioridad"], ["alta", "Alta"], ["media", "Media"], ["baja", "Baja"]].map(([k, t]) => `<button class="chip" data-fprio="${k}" aria-pressed="${filtroPrio === k}">${k === "todas" ? t : pildoraPrio(k)}</button>`).join("")}<button class="chip" data-fcerezus aria-pressed="${soloCerezus}" title="Solo los cualificados por CEREZUS">✓ CEREZUS <span style="color:var(--texto3)">${leads.filter(x => cerezusDe(x)).length}</span></button>
+  <div class="barra-herr"><div class="izq">${chipsProyecto("fproy", filtroProy)}<div class="filtros" role="group" aria-label="Prioridad" style="margin-top:8px">${[["todas", "Toda prioridad"], ["alta", "Alta"], ["media", "Media"], ["baja", "Baja"]].map(([k, t]) => `<button class="chip" data-fprio="${k}" aria-pressed="${filtroPrio === k}">${k === "todas" ? t : pildoraPrio(k)}</button>`).join("")}${CON_CEREZUS ? `<button class="chip" data-fcerezus aria-pressed="${soloCerezus}" title="Solo los cualificados por CEREZUS">✓ CEREZUS <span style="color:var(--texto3)">${leads.filter(x => cerezusDe(x)).length}</span></button>` : ""}
     <select class="entrada" id="f-tipo" aria-label="Tipo de cliente" style="max-width:240px"><option value="todos">Todo tipo de cliente</option><option value="sin" ${filtroTipo === "sin" ? "selected" : ""}>Sin tipo indicado</option><option value="Cliente final" ${filtroTipo === "Cliente final" ? "selected" : ""}>Cliente final (todos)</option>${[...new Set(TIPOS_INDUVEC.concat(leads.map(x => x.tipo_cliente).filter(Boolean)))].map(t => `<option ${filtroTipo === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div></div>
     <div class="der">${esDir() ? `<select class="entrada" id="f-persona" aria-label="Comercial"><option value="todos">Todo el equipo</option><option value="sin" ${filtroPersona === "sin" ? "selected" : ""}>Sin asignar</option>${personas.map(p => `<option value="${p.id}" ${filtroPersona === p.id ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select>` : ""}
     <input class="entrada buscar" id="buscar" type="search" placeholder="Buscar empresa o contacto" value="${esc(busqueda)}"></div></div>
@@ -2320,11 +2322,12 @@ const ESTADOS_PERS = ["pendiente", "contactado", "reunión", "descartado"];
 const cerezusDe = (l) => (l.extra && l.extra.cerezus) || null;
 const personasDe = (l) => (l.extra && Array.isArray(l.extra.personas)) ? l.extra.personas : [];
 const CLAVES_PROPIAS = ["linkedin", "cerezus", "personas", "verificacion", "respuesta"];
-const marcaCerezus = (l) => cerezusDe(l) ? ` <span class="pildora" title="Cualificado por CEREZUS" style="background:rgba(201,162,39,.15);color:var(--oro);border:1px solid rgba(201,162,39,.45)">✓ CEREZUS${cerezusDe(l).fecha ? " · " + fF(cerezusDe(l).fecha) : ""}</span>` : "";
+const marcaCerezus = (l) => CON_CEREZUS && cerezusDe(l) ? ` <span class="pildora" title="Cualificado por CEREZUS" style="background:rgba(201,162,39,.15);color:var(--oro);border:1px solid rgba(201,162,39,.45)">✓ CEREZUS${cerezusDe(l).fecha ? " · " + fF(cerezusDe(l).fecha) : ""}</span>` : "";
 let soloCerezus = false;
 const DATOS_EMP = [["actividad", "Actividad"], ["ambito", "Ámbito"], ["sede", "Sede"], ["delegaciones", "Delegaciones"], ["vehiculos", "Vehículos"], ["plantilla", "Plantilla"], ["web", "Web"], ["linkedin", "LinkedIn"]];
 function valDato(d) { if (d == null || d === "") return null; return typeof d === "object" ? d : {valor: String(d), verificar: false}; }
 function bloqueCerezus(l) {
+  if (!CON_CEREZUS) return "";
   const c = cerezusDe(l), inf = (c && c.informe) || {}, emp = inf.empresa || {};
   const filas = DATOS_EMP.map(([k, t]) => { const d = valDato(emp[k]); if (!d) return ""; const v = /^https?:\/\//i.test(d.valor) ? `<a href="${esc(d.valor)}" target="_blank" rel="noopener">${esc(d.valor)}</a>` : esc(d.valor); return `<dt>${t}</dt><dd>${v}${d.verificar ? ` <span class="pildora p-neutro" style="font-size:10.5px">por verificar</span>` : ""}</dd>`; }).join("");
   const prods = inf.productos || [];
@@ -2943,7 +2946,7 @@ function cuadroMando() {
 /* Análisis por tipo de cliente (situación actual de los leads, con los filtros de proyecto y comercial) */
 function porTipoCliente() {
   const Ls = leads.filter(l => !esDuplicado(l) && pasaFiltro(l.proyecto_id, infProy) && (infCom === "todos" || l.closer_id === infCom || l.setter_id === infCom));
-  if (!Ls.some(l => l.tipo_cliente)) return `<p style="font-size:12px;color:var(--texto3);margin-top:12px">Por tipo de cliente: aún no hay leads con el tipo indicado (etiqueta 🏷 arriba a la derecha de la ficha o informe CEREZUS).</p>`;
+  if (!Ls.some(l => l.tipo_cliente)) return `<p style="font-size:12px;color:var(--texto3);margin-top:12px">Por tipo de cliente: aún no hay leads con el tipo indicado (etiqueta 🏷 arriba a la derecha de la ficha${CON_CEREZUS ? " o informe CEREZUS" : ""}).</p>`;
   const grupos = {}; Ls.forEach(l => { const k = l.tipo_cliente || "Sin tipo indicado"; (grupos[k] = grupos[k] || []).push(l); });
   const ganImp = (l) => r2(compras.filter(c => c.lead_id === l.id && c.estado !== "anulado" && c.estado !== "presupuesto").reduce((s, c) => s + (+c.importe || 0), 0)) || +l.valor || 0;
   const conProp = (l) => presupuestos.some(p => p.lead_id === l.id && p.estado !== "borrador");

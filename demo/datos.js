@@ -57,7 +57,7 @@ window.CDV_DEMO_DATOS = function () {
     ["Gimnasio Fuerza Urbana", "Iván Cortés", "Gerente", "Sevilla", "Ocio y deporte", "climatizacion", "Info enviada", 0, "media", "Facebook", "marta", "pablo", 11, "no", "Enviar 3.er correo", -1],
     ["Farmacia Plaza Mayor 12", "Nuria Ortega", "Titular", "Valladolid", "Comercio", "climatizacion", "Seguimiento", 0, "baja", "Base de datos", "carlos", "pablo", 16, "no", "Llamada en frío", 1],
     ["Colegio Montesol", "Amparo Ferrer", "Directora", "Castellón", "Educación", "climatizacion", "Propuesta", 31500, "alta", "Evento", "carlos", null, 28, "respondio", "Presentar la propuesta al consejo escolar", 4],
-    ["Supermercados Frescor", "Daniel Vidal", "Responsable de compras", "Murcia", "Comercio", "climatizacion", "Nuevo", 0, "media", "Cualificador CEREZUS", "marta", "pablo", 1, null, "1.er correo de presentación", 0],
+    ["Supermercados Frescor", "Daniel Vidal", "Responsable de compras", "Murcia", "Comercio", "climatizacion", "Nuevo", 0, "media", "Base de datos", "marta", "pablo", 1, null, "1.er correo de presentación", 0],
     ["Academia de Idiomas Puente", "Lucía Herrera", "Directora", "Málaga", "Educación", "climatizacion", "No contesta", 0, "baja", "Base de datos", "marta", "pablo", 25, "no", "Última llamada antes de descartar", 0],
     ["Talleres Mecánicos Ruiz e Hijos", "Tomás Ruiz", "Propietario", "Córdoba", "Industria", "climatizacion", "Descartado", 0, "baja", "Llamada en frío", "carlos", "pablo", 30, "no", null, null],
     ["Bodegas Viña Clara", "Pilar Esteve", "Gerente", "Logroño", "Industria", "climatizacion", "Cierre perdido", 12400, "media", "Web", "carlos", null, 40, "respondio", null, null],

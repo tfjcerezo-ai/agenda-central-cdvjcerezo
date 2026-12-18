@@ -10,7 +10,7 @@ s = s.slice(0, i) + `
 <meta name="robots" content="noindex">
 <script>/* DEMO del CRM: copia generada por scripts/build-demo-crm.mjs. No conecta con Supabase. */
 try { if (!sessionStorage.getItem("cdv_demo")) { sessionStorage.setItem("cdv_demo", "director"); sessionStorage.setItem("cdv_demo_modo", "completo"); } } catch (e) {}
-document.write('<script src="/demo/acceso.js?v=3"><\\/script><script src="/demo/datos.js?v=8"><\\/script><script src="/demo/demo.js?v=9"><\\/script>');</script>` + s.slice(i);
+document.write('<script src="/demo/acceso.js?v=3"><\\/script><script src="/demo/datos.js?v=9"><\\/script><script src="/demo/demo.js?v=9"><\\/script>');</script>` + s.slice(i);
 s = s.replace("<title>", "<title>Demo · ");
 // La demo no lleva las demos personales del CRM real (enlaces y seguimiento de clientes)
 if (!s.includes('<script src="/crm/demos.js?v=1"></script>')) throw new Error("No encuentro demos.js");
@@ -34,6 +34,40 @@ pon('const ng = $("#nuevo-gasto", r); if (ng) ng.onclick = () => editarGasto(nul
   'const ng = $("#nuevo-gasto", r); if (ng) ng.onclick = () => editarGasto(null);\n  if (window.CDV_PAPELES) CDV_PAPELES.enlazar(r);', "el enlace de Nuevo gasto");
 pon('<tr class="clic" data-gasto="${g.id}"><td>${fF(g.fecha)}</td><td>${esc(g.proveedor)}',
   '<tr class="clic" data-gasto="${g.id}"><td>${fF(g.fecha)}</td><td>${esc(g.proveedor)}${window.CDV_PAPELES ? CDV_PAPELES.clip(g) : ""}', "la fila de gasto");
+// Menú en tres bloques (doc sistemas/44, encargo 5): CRM · ERP (Facturación + Gastos e impuestos) · Agenda
+const CRM_B = `<button data-vista="panel">Panel</button>
+      <button data-vista="pipeline">Pipeline <span class="cuenta" id="c-leads"></span></button>
+      <button data-vista="calendario">Calendario</button>
+      <button data-vista="contactos">Contactos</button>
+      <button data-vista="propuestas">Propuestas</button>
+      <button data-vista="proyectos">Proyectos</button>
+      <button data-vista="informe" data-solo-director hidden>Informe</button>
+      <button data-vista="proveedores" data-solo-director hidden>Proveedores</button>
+      <button data-vista="relaciones" data-solo-director hidden>Gestiones</button>
+      <button data-vista="equipo" data-solo-director hidden>Equipo <span class="cuenta" id="c-equipo"></span></button>`;
+const ERP_B = `<button data-vista="ventas" data-solo-director hidden>Facturación</button>
+      <button data-vista="gastos" data-solo-director hidden>Gastos e impuestos</button>`;
+const navA = s.indexOf('<nav class="menu" aria-label="Secciones">'), navB = s.indexOf("</nav>", navA);
+if (navA < 0 || navB < 0) throw new Error("No encuentro el menú");
+s = s.slice(0, navA) + `<nav class="menu" aria-label="Secciones">
+      <div class="menu-grupo">CRM</div>
+      ${CRM_B}
+      <div class="menu-grupo" data-solo-director hidden>ERP</div>
+      ${ERP_B}
+      <div class="menu-grupo">Agenda</div>
+      <button class="ir-agenda" onclick="location.href='/'">📅 Mi agenda →</button>
+    ` + s.slice(navB);
+const movA = s.indexOf('<button class="ir-agenda" onclick="location.href=\'/\'">📅 Agenda</button>'), movB = s.indexOf("</div>", movA);
+if (movA < 0 || movB < 0) throw new Error("No encuentro el menú del móvil");
+s = s.slice(0, movA) + `<span class="menu-grupo">CRM</span>${CRM_B.replace(/ <span class="cuenta"[^<]*<\/span>/g, "")}
+    <span class="menu-grupo" data-solo-director hidden>ERP</span>${ERP_B}
+    <span class="menu-grupo">Agenda</span><button class="ir-agenda" onclick="location.href='/'">📅 Agenda</button>
+  ` + s.slice(movB);
+pon("</style>\n</head>", `.menu-grupo{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--oro);padding:12px 12px 2px;opacity:.85}
+.menu .menu-grupo:first-child{padding-top:2px}
+.barra-movil .menu-grupo{padding:0 2px 0 8px;white-space:nowrap;border-left:1px solid var(--linea)}
+.barra-movil .menu-grupo:first-child{border-left:0;padding-left:0}
+</style>\n</head>`, "el final de los estilos");
 mkdirSync(new URL("../demo/crm/", import.meta.url), {recursive: true});
 writeFileSync(new URL("../demo/crm/index.html", import.meta.url), s);
 console.log("demo/crm/index.html generado");
