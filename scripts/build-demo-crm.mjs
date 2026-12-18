@@ -23,6 +23,17 @@ s = s.replace(tv, 'const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [...new 
 const antes = s;
 s = s.replace(/(const FAB_PEDIDO = \{)([\s\S]*?)(\n\};)/, (_, i, c, f) => i + c.replace(/get email\(\) \{[^}]*\}/g, 'email: "pedidos@fabricante.ejemplo"').replace(/get dest\(\) \{[^}]*\}/g, 'dest: "Dirección comercial"') + f);
 if (s === antes) throw new Error("No encuentro FAB_PEDIDO");
+// «Subir papeles» en Gastos (doc sistemas/45): solo en la demo de momento, con lectura simulada y papeles ficticios
+const erp = s.match(/\n<script src="\/crm\/erp\.js\?v=\d+"><\/script>/);
+if (!erp) throw new Error("No encuentro erp.js");
+s = s.replace(erp[0], erp[0] + '\n<script src="/demo/papeles.js?v=1"></script>');
+const pon = (a, b, que) => { if (!s.includes(a)) throw new Error("No encuentro " + que); s = s.replace(a, b); };
+pon('<button class="btn btn-oro" id="nuevo-gasto">+ Nuevo gasto</button></div></div>',
+  '${window.CDV_PAPELES ? CDV_PAPELES.boton() : ""}<button class="btn btn-oro" id="nuevo-gasto">+ Nuevo gasto</button></div></div>\n  ${window.CDV_PAPELES ? CDV_PAPELES.bloque() : ""}', "el botón Nuevo gasto");
+pon('const ng = $("#nuevo-gasto", r); if (ng) ng.onclick = () => editarGasto(null);',
+  'const ng = $("#nuevo-gasto", r); if (ng) ng.onclick = () => editarGasto(null);\n  if (window.CDV_PAPELES) CDV_PAPELES.enlazar(r);', "el enlace de Nuevo gasto");
+pon('<tr class="clic" data-gasto="${g.id}"><td>${fF(g.fecha)}</td><td>${esc(g.proveedor)}',
+  '<tr class="clic" data-gasto="${g.id}"><td>${fF(g.fecha)}</td><td>${esc(g.proveedor)}${window.CDV_PAPELES ? CDV_PAPELES.clip(g) : ""}', "la fila de gasto");
 mkdirSync(new URL("../demo/crm/", import.meta.url), {recursive: true});
 writeFileSync(new URL("../demo/crm/index.html", import.meta.url), s);
 console.log("demo/crm/index.html generado");
