@@ -3403,7 +3403,7 @@ function vVentas() {
   const total = sumF(vs, v => +v.importe || 0);
   if (!esDir()) return vVentasSocio(vs, sumF, total, porProd);
   const celdaCom = (valor, nombre) => !nombre || !+valor ? `<span style="color:var(--texto3)">—</span>` : esJavier(nombre) ? `<span style="color:var(--texto3)" title="Incluida en ${NEMP}">${eur(valor)}<small style="display:block">en CDV by JCerezo</small></span>` : eur(valor);
-  return `<div class="cabecera"><div><h2>Ventas e ingresos</h2><div class="sub">${vs.length} ventas de todos los proyectos · las mismas que en Agenda Central (se actualizan solas)</div></div></div>
+  return `<div class="cabecera"><div><h2>Facturación</h2><div class="sub">${vs.length} ventas · facturas y cobros</div></div></div>
   <div class="barra-herr"><div class="izq">${chipsProyecto("fventa", filtroVentas)}</div></div>
   <section class="cifras">
     <div class="cifra"><div class="etiq">Vendido</div><div class="num">${eur(total)}</div><div class="det">${vs.length} ventas</div></div>

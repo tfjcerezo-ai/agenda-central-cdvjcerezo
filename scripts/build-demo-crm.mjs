@@ -63,6 +63,8 @@ s = s.slice(0, movA) + `<span class="menu-grupo">CRM</span>${CRM_B.replace(/ <sp
     <span class="menu-grupo" data-solo-director hidden>ERP</span>${ERP_B}
     <span class="menu-grupo">Agenda</span><button class="ir-agenda" onclick="location.href='/'">📅 Agenda</button>
   ` + s.slice(movB);
+pon('<h2>Ventas e ingresos</h2><div class="sub">${vs.length} ventas de todos los proyectos · las mismas que en Agenda Central (se actualizan solas)',
+  '<h2>Facturación</h2><div class="sub">${vs.length} ventas · facturas y cobros', "la cabecera de Ventas");
 pon("</style>\n</head>", `.menu-grupo{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--oro);padding:12px 12px 2px;opacity:.85}
 .menu .menu-grupo:first-child{padding-top:2px}
 .barra-movil .menu-grupo{padding:0 2px 0 8px;white-space:nowrap;border-left:1px solid var(--linea)}
