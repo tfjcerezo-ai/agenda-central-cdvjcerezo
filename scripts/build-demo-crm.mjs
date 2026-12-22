@@ -26,7 +26,7 @@ if (s === antes) throw new Error("No encuentro FAB_PEDIDO");
 // «Subir papeles» en Gastos (doc sistemas/45): solo en la demo de momento, con lectura simulada y papeles ficticios
 const erp = s.match(/\n<script src="\/crm\/erp\.js\?v=\d+"><\/script>/);
 if (!erp) throw new Error("No encuentro erp.js");
-s = s.replace(erp[0], erp[0] + '\n<script src="/demo/papeles.js?v=1"></script>');
+s = s.replace(erp[0], erp[0] + '\n<script src="/demo/papeles.js?v=2"></script>');
 const pon = (a, b, que) => { if (!s.includes(a)) throw new Error("No encuentro " + que); s = s.replace(a, b); };
 pon('<button class="btn btn-oro" id="nuevo-gasto">+ Nuevo gasto</button></div></div>',
   '${window.CDV_PAPELES ? CDV_PAPELES.boton() : ""}<button class="btn btn-oro" id="nuevo-gasto">+ Nuevo gasto</button></div></div>\n  ${window.CDV_PAPELES ? CDV_PAPELES.bloque() : ""}', "el botón Nuevo gasto");

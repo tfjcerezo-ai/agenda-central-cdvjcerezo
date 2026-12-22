@@ -92,7 +92,7 @@
     modal(`<h3>📎 Subir papeles</h3>
       <p style="font-size:13px;margin:0">Sube fotos o PDF de tus facturas y tiques, <b>varios a la vez</b>. Se leen solos (proveedor, fecha, número, NIF, base, IVA y categoría) y quedan en <b>«Por revisar»</b>: no cuentan hasta que los apruebes.</p>
       <div class="campo"><label for="pap-arch">Fotos o PDF</label><input id="pap-arch" type="file" multiple accept="image/*,application/pdf"></div>
-      <p class="nota-ejemplo" style="text-align:left;margin:0">En esta demo la lectura automática funciona con los <b>papeles de ejemplo</b>. Tus propios archivos quedan en «Por revisar» para rellenar los datos a mano. No subas papeles reales: es una demo y no se guarda nada al cerrar.</p>
+      <p class="nota-ejemplo" style="text-align:left;margin:0">En esta demo la lectura automática funciona con los <b>papeles de ejemplo</b>. Tus propios archivos quedan en «Por revisar» para rellenar los datos a mano. Con el ERP contratado, la lectura automática funciona también con tus papeles reales, sin que salgan de Europa. No subas papeles reales: es una demo y no se guarda nada al cerrar.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="pap-ejemplo">🧾 Probar con 3 papeles de ejemplo</button><button type="button" class="btn" id="pap-excel-btn">⬆ Importar gastos antiguos (Excel)</button><button type="button" class="btn-texto" id="pap-plantilla">Descargar plantilla Excel</button></div>
       <input id="pap-excel" type="file" accept=".xlsx,.xls,.csv" hidden>`, async () => {
       const fs = [...($("#pap-arch").files || [])];
