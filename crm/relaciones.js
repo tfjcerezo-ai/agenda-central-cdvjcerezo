@@ -62,7 +62,7 @@
       </div>
       <div class="campo"><label for="r-desc">Descripción</label><textarea id="r-desc" rows="2">${esc(r.descripcion || "")}</textarea></div>
       ${r.id ? `<div class="campo"><label for="r-nota">Añadir al historial (gestión, correo, llamada…)</label><input id="r-nota" placeholder="Ej.: Enviado catálogo por correo"></div>
-      <div class="etiq" style="margin:8px 0 4px">Historial</div><ul class="lista" style="max-height:180px;overflow:auto">${his.map(a => `<li><small style="color:var(--texto3)">${fF(a.fecha)}</small> ${esc(a.texto)}</li>`).join("") || "<li>Sin movimientos.</li>"}</ul>` : ""}`;
+      <div class="etiq" style="margin:8px 0 4px">Historial</div><ul class="lista" style="max-height:180px;overflow:auto">${his.map(a => `<li><small style="color:var(--texto3)">${fF(a.fecha)}</small> ${esc(a.texto)}</li>`).join("") || "<li>Sin movimientos.</li>"}</ul>${window.bloqueDocsGestion ? bloqueDocsGestion() : ""}` : ""}`;
   }
 
   async function guardar(r) {
@@ -130,7 +130,8 @@
 
   window.enlazarRelaciones = function (m) {
     arrastre(m);
-    m.querySelectorAll("[data-rel]").forEach(b => { const abrir = () => { if (b._ignorar) return; const r = rels.find(x => x.id === +b.dataset.rel); modal(formulario(r), () => guardar(r), "Guardar"); }; b.onclick = abrir; b.onkeydown = (e) => { if (e.key === "Enter") abrir(); }; });
+    m.querySelectorAll("[data-rel]").forEach(b => { const abrir = () => { if (b._ignorar) return; const r = rels.find(x => x.id === +b.dataset.rel); modal(formulario(r), () => guardar(r), "Guardar");
+      if (window.enlazarDocsGestion) enlazarDocsGestion("relacion_id", r.id, async (n, nota) => { const texto = "📄 Documento subido: " + n + (nota ? " · " + nota : ""); await sb.from("crm_relaciones_act").insert({relacion_id: r.id, autor_id: yo.id, tipo: "nota", texto}); act.unshift({relacion_id: r.id, texto, fecha: new Date().toISOString()}); }); }; b.onclick = abrir; b.onkeydown = (e) => { if (e.key === "Enter") abrir(); }; });
     m.querySelectorAll("[data-rel-nueva]").forEach(b => b.onclick = () => modal(formulario(null), () => guardar(null), "Crear"));
     m.querySelectorAll("[data-rel-emp]").forEach(b => b.onclick = () => { filtroEmp = b.dataset.relEmp; render(); });
     const bu = m.querySelector("#rel-buscar"); if (bu) bu.oninput = () => { buscar = bu.value; const pos = bu.selectionStart; render(); const n = document.getElementById("rel-buscar"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };

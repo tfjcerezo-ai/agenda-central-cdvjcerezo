@@ -34,7 +34,7 @@
   }
   function ficha(p) {
     const cs = deProv(contactos, p.id), as = deProv(asuntos, p.id).filter(a => verHechos || a.estado !== "Hecho").sort(porFecha);
-    return `<div class="bloque" data-prov="${p.id}"${p.activo === false ? ' style="opacity:.6"' : ""}><div class="bloque-cab"><h3>${esc(p.nombre)}</h3>${esLector() ? "" : `<button class="btn-texto" data-prov-editar="${p.id}">Editar</button>`}</div>
+    return `<div class="bloque" data-prov="${p.id}"${p.activo === false ? ' style="opacity:.6"' : ""}><div class="bloque-cab"><h3>${esc(p.nombre)}</h3><span style="white-space:nowrap">${DEMO || !window.enlazarDocsGestion ? "" : `<button class="btn-texto" data-prov-docs="${p.id}">Documentos</button> `}${esLector() ? "" : `<button class="btn-texto" data-prov-editar="${p.id}">Editar</button>`}</span></div>
       <div><span class="pildora p-neutro">${esc(p.tipo)}</span>${DEMO ? "" : ` <span class="pildora p-neutro">${esc(p.empresa)}</span>`}${p.activo === false ? ` <span class="pildora p-neutro">Archivado</span>` : ""}${p.ubicacion ? ` <small style="color:var(--texto2)">${esc(p.ubicacion)}</small>` : ""}</div>
       ${p.productos ? `<div style="font-size:13px;color:var(--texto2)">${esc(p.productos)}</div>` : ""}
       <div class="etiq">Contactos</div><ul class="lista">${cs.map(c => `<li><span class="crece"><b style="font-weight:500">${esc(c.nombre)}</b>${c.zona ? ` <span class="pildora p-neutro">${esc(c.zona)}</span>` : ""}<small>${esc(c.cargo || "")}</small>
@@ -113,6 +113,8 @@
     const tecla = (b, f) => { b.onclick = f; b.onkeydown = (e) => { if (e.key === "Enter") f(); }; };
     m.querySelectorAll("[data-prov-nuevo]").forEach(b => b.onclick = () => abrirProv(null));
     m.querySelectorAll("[data-prov-editar]").forEach(b => b.onclick = () => abrirProv(provs.find(p => p.id === +b.dataset.provEditar)));
+    m.querySelectorAll("[data-prov-docs]").forEach(b => b.onclick = () => { const p = provs.find(x => x.id === +b.dataset.provDocs);
+      modal(`<h3 style="margin-top:0">${esc(p.nombre)}</h3>${bloqueDocsGestion()}`, async () => {}, "Cerrar"); $("#capa [data-cerrar]").style.display = "none"; enlazarDocsGestion("proveedor_id", p.id); });
     m.querySelectorAll("[data-asu-nuevo]").forEach(b => b.onclick = () => abrirAsunto(null, +b.dataset.asuNuevo));
     m.querySelectorAll("[data-asu]").forEach(b => tecla(b, () => abrirAsunto(asuntos.find(a => a.id === +b.dataset.asu))));
     m.querySelectorAll("[data-asu-hecho]").forEach(b => b.onchange = async () => {

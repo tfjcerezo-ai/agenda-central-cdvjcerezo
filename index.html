@@ -301,6 +301,7 @@ body{background:var(--negro);color:var(--blanco);font-family:'Montserrat',sans-s
   </div>
   <div class="section-title">Reuniones de Hoy</div>
   <div id="reunionesHoy"></div>
+  <div id="gestionesHoy" style="display:none;margin-top:16px;"><div style="font-family:'Cormorant Garamond',serif;font-size:16px;color:var(--dorado);margin-bottom:10px;">Gestiones y proveedores</div><div id="gestionesHoyLista"></div></div>
   <div class="divider"></div>
   <div class="section-title">Urgente Hoy</div>
   <div id="tareasHoy"></div>
@@ -1478,7 +1479,37 @@ async function cerrarSesion() {
 
 // Reuniones del equipo (CRM) en el calendario de la agenda: solo lectura
 let reunionesCRM = [];
+// Próximos pasos de Gestiones y asuntos de Proveedores del CRM: solo lectura. La base de datos solo se los da a dirección.
+let gestionesCRM = [], gestionesCargadas = 0;
+const escCRM = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoyLocal = () => { const d = new Date(), dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth()+1)}-${dos(d.getDate())}`; };
+function abrirCRM(v) { window.open('/crm/#' + v, '_blank'); }
+async function cargarGestionesCRM() {
+  gestionesCargadas = Date.now();
+  const leer = async (ruta) => { const r = await fetch(`${SB_URL}/rest/v1/${ruta}`, {headers: await sbHeaders()}); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  try {
+    const [gs, as] = await Promise.all([
+      leer('crm_relaciones?select=id,nombre,empresa,estado,persona,proximo_paso,proximo_paso_fecha&proximo_paso_fecha=not.is.null&estado=not.in.(Finalizada,Descartada)'),
+      leer('crm_proveedores_asuntos?select=id,asunto,estado,fecha,crm_proveedores(nombre,empresa,activo)&fecha=not.is.null&estado=neq.Hecho')
+    ]);
+    const fila = (id, origen, destino, fecha, titulo, desc) => ({id, crm: true, gestion: destino, origen, fecha, hora: '', titulo: escCRM(titulo), desc: escCRM(desc.filter(Boolean).join(' · ')), tipo: 'crm', visible: 'todos'});
+    gestionesCRM = [
+      ...gs.map(g => fila('ges' + g.id, 'Gestión', 'gestiones', g.proximo_paso_fecha, `${g.nombre} · ${g.proximo_paso || 'Próximo paso'}`, [g.empresa, g.estado, g.persona])),
+      ...as.filter(a => a.crm_proveedores && a.crm_proveedores.activo !== false).map(a => fila('asu' + a.id, 'Proveedor', 'proveedores', a.fecha, `${a.crm_proveedores.nombre} · ${a.asunto}`, [a.crm_proveedores.empresa, a.estado]))
+    ].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    renderCal(); renderHoy();
+  } catch(e) { console.warn('[CRM] gestiones no disponibles', e.message); }
+}
+// Al volver a la Agenda desde el CRM se ponen al día (como mucho, una vez cada 15 segundos)
+document.addEventListener('visibilitychange', () => { if(!document.hidden && usuarioActual && Date.now() - gestionesCargadas > 15000) cargarGestionesCRM(); });
+function renderGestionesHoy() {
+  const caja = document.getElementById('gestionesHoy'); if(!caja) return;
+  const hoy = hoyLocal(), ls = gestionesCRM.filter(g => g.fecha <= hoy);
+  caja.style.display = ls.length ? 'block' : 'none';
+  document.getElementById('gestionesHoyLista').innerHTML = ls.map(g => eventoHTML(g, g.fecha < hoy, true)).join('');
+}
 async function cargarReunionesCRM() {
+  cargarGestionesCRM();
   try {
     const desde = new Date(Date.now() - 60 * 864e5).toISOString();
     const [rr, rp] = await Promise.all([
@@ -1568,7 +1599,8 @@ function renderHoy() {
   document.getElementById('statUrgentes').textContent = urgentes.length;
   document.getElementById('statHoy').textContent = paraHoy.length;
   document.getElementById('statCompletadas').textContent = misTareas().filter(t=>t.completada).length;
-  const reun = misEventos().filter(e=>e.fecha===hoy).sort((a,b)=>a.hora.localeCompare(b.hora));
+  renderGestionesHoy();
+  const reun = misEventos().filter(e=>e.fecha===hoy&&!e.gestion).sort((a,b)=>a.hora.localeCompare(b.hora));
   document.getElementById('reunionesHoy').innerHTML = reun.length
     ? reun.map(e=>eventoHTML(e,false,true)).join('')
     : '<div style="color:var(--gris);font-size:13px;padding:8px 0;">Sin reuniones hoy.</div>';
@@ -1645,7 +1677,7 @@ function misTareas() {
 }
 
 function misEventos() {
-  return misEventosPropios().concat(typeof reunionesCRM !== 'undefined' ? reunionesCRM : []);
+  return misEventosPropios().concat(typeof reunionesCRM !== 'undefined' ? reunionesCRM : [], gestionesCRM);
 }
 function misEventosPropios() {
   if(!usuarioActual) return eventos;
@@ -3576,6 +3608,11 @@ Object.keys(ALIAS_AG).forEach(a=>{ PNOMBRES[a]=PNOMBRES[ALIAS_AG[a]]; }); Object
 // Citas: tarjeta con editar y borrar
 function eventoHTML(e,conFecha,soloLectura){
   const hora=conFecha?`${fmtFecha(e.fecha)}<br>${e.hora}`:e.hora;
+  if(e.gestion) { const tarde = e.fecha < hoyLocal();
+    return `<div class="evento-item" onclick="abrirCRM('${e.gestion}')" style="border-left:3px solid ${tarde?'var(--rojo)':'#7FB3C9'};cursor:pointer;" title="Se gestiona en el CRM">
+    <div class="evento-hora">${conFecha?fmtFecha(e.fecha):'—'}</div>
+    <div class="evento-info"><div class="evento-titulo">${e.titulo}<span class="ptag" style="margin-left:6px;background:rgba(127,179,201,0.15);color:#7FB3C9;">${e.origen}</span>${tarde?'<span class="ptag" style="margin-left:4px;background:rgba(255,107,107,0.12);color:var(--rojo);">Atrasado</span>':''}</div><div class="evento-desc">${e.desc}</div></div>
+  </div>`; }
   if(e.crm) return `<div class="evento-item" onclick="window.open('/crm/','_blank')" style="border-left:3px solid #7FB3C9;cursor:pointer;" title="Reunión del CRM — se gestiona en el CRM">
     <div class="evento-hora">${hora}</div>
     <div class="evento-info"><div class="evento-titulo">${e.titulo}<span class="ptag" style="margin-left:6px;background:rgba(127,179,201,0.15);color:#7FB3C9;">CRM</span></div><div class="evento-desc">${e.desc||''}</div></div>

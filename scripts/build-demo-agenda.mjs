@@ -45,6 +45,7 @@ cambia("pestañas de la demo", "DEFAULT_PERMISOS.comercial = ['hoy','tareas','pr
 
 cambia("botón del CRM → CRM de la demo", "onclick=\"location.href='/crm/'\"", "onclick=\"location.href='/demo/crm/'\"");
 cambia("reuniones del CRM → CRM de la demo", "window.open('/crm/','_blank')", "location.href='/demo/crm/'");
+cambia("gestiones del CRM → CRM de la demo", "window.open('/crm/#' + v, '_blank')", "location.href='/demo/crm/#' + v");
 cambia("recuperar contraseña → demo", '<a href="/crm/"', '<a href="/demo/crm/"');
 
 // 3. Fuera los datos y nombres propios de Javier

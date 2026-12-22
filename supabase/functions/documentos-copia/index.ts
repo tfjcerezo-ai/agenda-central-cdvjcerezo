@@ -17,14 +17,22 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({}));
     const desde = Number.isInteger(b?.desde_id) ? b.desde_id : 0;
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: docs, error } = await sb.from("crm_documentos").select("id, lead_id, nombre, ruta, creado").gt("id", desde).order("id").limit(200);
+    const { data: docs, error } = await sb.from("crm_documentos").select("id, lead_id, relacion_id, proveedor_id, nombre, ruta, creado").gt("id", desde).order("id").limit(200);
     if (error) throw error;
     if (!docs.length) return json({ ok: true, documentos: [] });
-    const { data: ls } = await sb.from("crm_leads").select("id, empresa").in("id", [...new Set(docs.map((d) => d.lead_id))]);
-    const emp = new Map((ls || []).map((l) => [l.id, l.empresa]));
+    // Cada documento es de un cliente, de una gestión o de un proveedor (doc 48): se busca el nombre en su tabla
+    const nombres = async (tabla: string, col: string, campo: string) => {
+      const ids = [...new Set(docs.map((d) => d[campo]).filter((x) => x != null))];
+      if (!ids.length) return new Map();
+      const { data, error: e } = await sb.from(tabla).select("id, " + col).in("id", ids);
+      if (e) throw e;
+      return new Map((data || []).map((x) => [x.id, x[col]]));
+    };
+    const [emp, ges, prov] = await Promise.all([nombres("crm_leads", "empresa", "lead_id"), nombres("crm_relaciones", "nombre", "relacion_id"), nombres("crm_proveedores", "nombre", "proveedor_id")]);
+    const carpeta = (d) => d.proveedor_id != null ? "Proveedor - " + (prov.get(d.proveedor_id) || d.proveedor_id) : d.relacion_id != null ? "Gestión - " + (ges.get(d.relacion_id) || d.relacion_id) : emp.get(d.lead_id) || "Sin empresa";
     const { data: firmas, error: e2 } = await sb.storage.from("crm-documentos").createSignedUrls(docs.map((d) => d.ruta), 3600);
     if (e2) throw e2;
     const url = new Map((firmas || []).map((f) => [f.path, f.signedUrl]));
-    return json({ ok: true, documentos: docs.map((d) => ({ id: d.id, nombre: d.nombre, empresa: emp.get(d.lead_id) || "Sin empresa", fecha: d.creado, url: url.get(d.ruta) || null })) });
+    return json({ ok: true, documentos: docs.map((d) => ({ id: d.id, nombre: d.nombre, empresa: carpeta(d), fecha: d.creado, url: url.get(d.ruta) || null })) });
   } catch (e) { return json({ ok: false, error: String(e?.message || e).slice(0, 300) }, 500); }
 });

@@ -383,8 +383,9 @@ td.num{white-space:nowrap}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/crm/informe-nucleo.js?v=110"></script>
 <script src="/crm/demos.js?v=1"></script>
-<script src="/crm/relaciones.js?v=6"></script>
-<script src="/crm/proveedores.js?v=2"></script>
+<script src="/crm/documentos-gestion.js?v=1"></script>
+<script src="/crm/relaciones.js?v=7"></script>
+<script src="/crm/proveedores.js?v=3"></script>
 <script src="/crm/lib/qrcode.js?v=1"></script>
 <script src="/crm/erp.js?v=12"></script>
 <script>
@@ -3850,6 +3851,8 @@ sb.auth.onAuthStateChange((evento) => { if (evento === "PASSWORD_RECOVERY") pant
 (async () => {
   if (location.hash.includes("type=recovery")) return; // lo gestiona onAuthStateChange
   const {data: {session}} = await sb.auth.getSession();
+  // Enlace directo desde la Agenda: /crm/#gestiones o /crm/#proveedores
+  const destino = {"#gestiones": "relaciones", "#proveedores": "proveedores"}[location.hash]; if (destino) vista = destino;
   if (session) arrancar(); else pantallaAcceso("entrar");
 })();
 </script>
