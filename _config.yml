@@ -1,0 +1,2 @@
+# Solo se publica la aplicación. Estos archivos internos se quedan en el repositorio y dejan de verse en la web.
+exclude: [sql, supabase, scripts, README.md, Gemfile, Gemfile.lock, node_modules, vendor]
