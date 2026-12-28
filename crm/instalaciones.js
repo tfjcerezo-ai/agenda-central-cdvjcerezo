@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   if (window.CDV_DEMO) return;
-  const TIPOS = ["CRM + ERP + Agenda", "Agencia de IA", "Web", "Otros"], ESTADOS = ["En preparación", "En pruebas", "Funcionando", "Parada", "De baja"];
+  const TIPOS = ["CRM + ERP + Agenda", "CRM a medida", "Agencia de IA", "Web", "Otros"], ESTADOS = ["En preparación", "En pruebas", "Funcionando", "Parada", "De baja"];
   const ALOJ = ["Sin decidir", "CDV by JCerezo", "Cuenta del cliente"], ACCESO = ["Activa", "Solo consulta", "Apagada"], AVISO_DIAS = 7;
   const CAMPO = {nombre: "Nombre", tipo: "Tipo", ambito: "De quién es", lead_id: "Ficha del cliente", cliente: "Cliente", version: "Versión", estado: "Estado", alojamiento: "Alojamiento", url: "Dirección web", usuarios: "Usuarios", fecha_instalacion: "Instalación", proxima_revision: "Próxima revisión", renovacion: "Renovación", cuota: "Cuota", cuota_siguiente: "Cuota siguiente", cuota_cambio: "Cambio de cuota", notas: "Notas", acceso: "Interruptor", interruptor_conectado: "Interruptor conectado"};
   let ins = null, cargando = false, error = null, filtro = "Todas", verBajas = false;
@@ -30,6 +30,7 @@
   const PIL = {"Funcionando": "p-ok", "En pruebas": "p-aviso", "Parada": "p-mal"};
 
   function interruptor(i) {
+    if (i.tipo === "CRM a medida") return `<div style="border-top:1px solid var(--linea);padding-top:10px"><div class="etiq">Interruptor</div><small style="color:var(--texto3)">No lleva: es un CRM a medida, fuera del producto que vendemos.</small></div>`;
     const nota = i.alojamiento === "Cuenta del cliente" ? "No se podrá apagar: está en la cuenta del cliente." : "Todavía sin conectar: no apaga ni enciende nada.";
     return `<div style="border-top:1px solid var(--linea);padding-top:10px"><div class="etiq">Interruptor</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${ACCESO.map(a => `<button type="button" class="chip" disabled aria-pressed="false" style="opacity:.45;cursor:not-allowed">${a}</button>`).join("")}</div>
