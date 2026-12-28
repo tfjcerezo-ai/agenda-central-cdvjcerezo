@@ -8,13 +8,16 @@
   const TIPOS = ["CRM + ERP + Agenda", "CRM a medida", "Agencia de IA", "Web", "Otros"], ESTADOS = ["En preparación", "En pruebas", "Funcionando", "Parada", "De baja"];
   const ALOJ = ["Sin decidir", "CDV by JCerezo", "Cuenta del cliente"], ACCESO = ["Activa", "Solo consulta", "Apagada"], AVISO_DIAS = 7;
   const CAMPO = {nombre: "Nombre", tipo: "Tipo", ambito: "De quién es", lead_id: "Ficha del cliente", cliente: "Cliente", version: "Versión", estado: "Estado", alojamiento: "Alojamiento", url: "Dirección web", usuarios: "Usuarios", fecha_instalacion: "Instalación", proxima_revision: "Próxima revisión", renovacion: "Renovación", cuota: "Cuota", cuota_siguiente: "Cuota siguiente", cuota_cambio: "Cambio de cuota", notas: "Notas", acceso: "Interruptor", interruptor_conectado: "Interruptor conectado"};
+  let demos = [], visitas = [], errorDemos = null;
   let ins = null, cargando = false, error = null, filtro = "Todas", verBajas = false, modo = "filas";
   try { modo = localStorage.getItem("cdv_inst_modo") || "filas"; } catch (e) {}
   const veo = () => esDir() && !esLector();
 
   async function cargar() {
     if (cargando || !veo()) return; cargando = true;
-    const r = await sb.from("crm_instalaciones").select("*").order("nombre");
+    const [r, d, v] = await Promise.all([sb.from("crm_instalaciones").select("*").order("nombre"), sb.from("demo_enlaces").select("*").order("caduca"), sb.from("demo_visitas").select("enlace_id, ultimo, segundos")]);
+    errorDemos = d.error ? d.error.message : v.error ? v.error.message : null; visitas = v.data || [];
+    demos = (d.data || []).filter(e => !e.interno && !/\(ignorar\)/i.test(e.empresa || ""));   // el enlace interno de Javier para reuniones no cuenta como enviado
     error = r.error ? r.error.message : null; ins = r.error ? [] : r.data || []; cargando = false;
     if (vista === "instalaciones") render();
   }
@@ -60,6 +63,23 @@
         ${cliente ? `<td>${f(i, "renovacion")}</td><td class="num">${i.usuarios ?? "—"}</td><td class="num" style="white-space:nowrap">${i.cuota == null ? "—" : eur(i.cuota)}${i.cuota_cambio ? `<small style="display:block;font-size:11.5px;color:var(${viva(i) && difDias(i.cuota_cambio) <= AVISO_DIAS ? "--aviso" : "--texto3"})">${eur(i.cuota_siguiente)} el ${fF(i.cuota_cambio)}</small>` : ""}</td>` : ""}
         <td style="min-width:170px;max-width:420px;font-size:12.5px;color:var(--texto2)" title="${esc(i.notas || "")}"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(falta(i)) || "—"}</span></td><td><button class="btn-texto" data-inst-hist="${i.id}">Historial</button></td></tr>`).join("")}</tbody></table></div>`;
   }
+  // Demos: los enlaces creados desde la ficha de cada contacto (crm/demos.js). Aquí solo se listan; no hay datos nuevos
+  const vigente = (e) => e.activo && new Date(e.caduca) > new Date();
+  function vDemos() {
+    if (errorDemos) return `<div class="vacia">No se pudieron cargar las demos: ${esc(errorDemos)}</div>`;
+    if (!demos.length) return `<div class="vacia">Todavía no hay demos enviadas. Se crean en la ficha del contacto, en «Demo personal».</div>`;
+    const ls = [...demos.filter(vigente), ...demos.filter(e => !vigente(e)).reverse()];
+    return `<div class="tabla-env"><table class="tabla-lista"><thead><tr><th>A quién</th><th>Estado</th><th>Creada</th><th>Caduca</th><th>¿La ha abierto?</th><th>Última visita</th><th></th></tr></thead><tbody>
+      ${ls.map(e => { const l = leads.find(x => x.id === e.lead_id), vs = visitas.filter(v => v.enlace_id === e.id), seg = vs.reduce((t, v) => t + (v.segundos || 0), 0), ult = vs.map(v => v.ultimo).sort().pop(), viva = vigente(e), dias = difDias(fechaISO(new Date(e.caduca)));
+        const quien = (l && l.empresa) || e.empresa || "Sin nombre", det = l ? [l.contacto !== quien ? l.contacto : "", l.cargo].filter(Boolean).join(" · ") : "Contacto borrado";
+        return `<tr data-demo="${e.id}"${l ? ` class="clic" data-demo-lead="${l.id}" tabindex="0"` : ""}${viva ? "" : ' style="opacity:.6"'}><td><b style="font-weight:500">${esc(quien)}</b>${det ? `<small style="display:block;color:var(--texto3)">${esc(det)}</small>` : ""}</td>
+          <td><span class="pildora ${viva ? "p-ok" : "p-neutro"}">${viva ? "Activa" : e.activo ? "Caducada" : "Desactivada"}</span></td><td style="white-space:nowrap">${fL(fechaISO(new Date(e.creado)))}</td>
+          <td style="white-space:nowrap">${fL(fechaISO(new Date(e.caduca)))}${viva ? `<small style="display:block;color:var(${dias <= 2 ? "--aviso" : "--texto3"})">${dias === 0 ? "caduca hoy" : dias === 1 ? "queda 1 día" : `quedan ${dias} días`}</small>` : ""}</td>
+          <td>${vs.length ? `${vs.length} ${vs.length === 1 ? "vez" : "veces"} · ${seg < 60 ? "menos de 1 min" : Math.round(seg / 60) + " min"}` : `<span style="color:var(${viva ? "--aviso" : "--texto3"})">Sin abrir</span>`}</td>
+          <td style="white-space:nowrap">${ult ? new Date(ult).toLocaleString("es-ES", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "—"}</td>
+          <td style="white-space:nowrap">${viva ? `<button class="btn-texto" data-demo-copia="${e.id}">Copiar enlace</button>` : ""}${e.activo ? ` <button class="btn-texto" data-demo-mas="${e.id}">+7 días</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
+      <p style="font-size:12px;color:var(--texto3);margin-top:10px">Salen solas al crear el enlace en la ficha del contacto. Pulsa una fila para abrir su ficha.</p>`;
+  }
   window.vInstalaciones = function () {
     const cab = (sub, der = "") => `<div class="cabecera"><div><h2>Instalaciones</h2><div class="sub">${sub}</div></div>${der}</div>`;
     if (!veo()) return cab("Solo para dirección.");
@@ -70,8 +90,8 @@
     return cab("Lo que montamos a clientes y lo nuestro · solo lo ve la dirección", `<div class="filtros">${[["filas", "Filas"], ["fichas", "Fichas"]].map(([k, t]) => `<button class="chip" data-inst-modo="${k}" aria-pressed="${modo === k}">${t}</button>`).join("")}<button class="chip" data-inst-bajas aria-pressed="${verBajas}">Ver bajas</button><button class="btn btn-oro" data-inst-nueva>+ Nueva instalación</button></div>`) +
       `<div class="cifras">${cifra("De clientes", cli.length, `${fun.length} funcionando`)}${cifra("Cuotas al mes", eur(fun.reduce((s, i) => s + (+i.cuota || 0), 0)), "sin IVA · clientes funcionando")}${cifra("Internas", ins.filter(i => i.ambito === "Propia" && viva(i)).length, "no cuentan como ventas")}${cifra("Avisos", av.length, `próximos ${AVISO_DIAS} días o atrasados`, av.length ? "alerta" : "")}</div>
       ${av.length ? `<div class="bloque" style="margin-bottom:16px"><div class="bloque-cab"><h3>Avisos</h3><span class="cnt">${av.length}</span></div><ul class="lista">${av.map(a => `<li><span class="crece" data-inst-editar="${a.i.id}" role="button" tabindex="0" style="cursor:pointer"><b style="font-weight:500">${esc(a.i.nombre)}</b><small>${a.t}</small></span><span class="paso ${estadoPaso(a.f)}" style="white-space:nowrap">${rel(a.f)}</span></li>`).join("")}</ul></div>` : ""}
-      <div class="filtros" style="margin-bottom:14px;flex-wrap:wrap">${["Todas", ...TIPOS].map(t => `<button class="chip" data-inst-tipo="${esc(t)}" aria-pressed="${filtro === t}">${esc(t)}</button>`).join("")}</div>
-      ${[["De clientes", "Cliente"], ["Internas", "Propia"]].map(([t, a]) => [t, ls.filter(i => i.ambito === a)]).filter(([, l]) => l.length).map(([t, l]) => `<div class="etiq" style="margin:18px 0 8px">${t}</div>${modo === "filas" ? filas(l, t === "De clientes") : `<div class="rejilla-clientes" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start">${l.map(ficha).join("")}</div>`}`).join("") || `<div class="vacia">${ins.length ? "Ninguna instalación con ese filtro." : "Todavía no hay instalaciones."}</div>`}`;
+      <div class="filtros" style="margin-bottom:14px;flex-wrap:wrap">${["Todas", ...TIPOS, "Demos"].map(t => `<button class="chip" data-inst-tipo="${esc(t)}" aria-pressed="${filtro === t}">${esc(t)}${t === "Demos" && demos.length ? ` (${demos.filter(vigente).length} ${demos.filter(vigente).length === 1 ? "activa" : "activas"})` : ""}</button>`).join("")}</div>
+      ${filtro === "Demos" ? vDemos() : [["De clientes", "Cliente"], ["Internas", "Propia"]].map(([t, a]) => [t, ls.filter(i => i.ambito === a)]).filter(([, l]) => l.length).map(([t, l]) => `<div class="etiq" style="margin:18px 0 8px">${t}</div>${modo === "filas" ? filas(l, t === "De clientes") : `<div class="rejilla-clientes" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start">${l.map(ficha).join("")}</div>`}`).join("") || `<div class="vacia">${ins.length ? "Ninguna instalación con ese filtro." : "Todavía no hay instalaciones."}</div>`}`;
   };
 
   const op = (arr, v) => arr.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
@@ -123,6 +143,17 @@
     m.querySelectorAll("[data-inst-editar]").forEach(b => { b.onclick = () => abrir(busca(b.dataset.instEditar)); if (b.tagName !== "BUTTON") b.onkeydown = (e) => { if (e.key === "Enter" && e.target === b) b.onclick(); }; });
     m.querySelectorAll("[data-inst-hist]").forEach(b => b.onclick = (e) => { e.stopPropagation(); historial(busca(b.dataset.instHist)); });
     m.querySelectorAll("[data-inst-tipo]").forEach(b => b.onclick = () => { filtro = b.dataset.instTipo; render(); });
+    m.querySelectorAll("[data-demo-lead]").forEach(b => { b.onclick = () => abrirLead(+b.dataset.demoLead); b.onkeydown = (e) => { if (e.key === "Enter" && e.target === b) b.onclick(); }; });
+    m.querySelectorAll("[data-demo-copia]").forEach(b => b.onclick = async (ev) => {
+      ev.stopPropagation(); const u = "https://agenda.cdvbyjcerezo.com/demo/?d=" + demos.find(x => x.id === b.dataset.demoCopia).token;
+      try { await navigator.clipboard.writeText(u); aviso("Enlace copiado"); } catch (x) { prompt("Copia el enlace:", u); }
+    });
+    m.querySelectorAll("[data-demo-mas]").forEach(b => b.onclick = async (ev) => {
+      ev.stopPropagation(); const d = demos.find(x => x.id === b.dataset.demoMas), f = new Date(Math.max(Date.now(), new Date(d.caduca).getTime())); f.setDate(f.getDate() + 7); b.disabled = true;
+      const {error: e} = await sb.from("demo_enlaces").update({caduca: f.toISOString(), aviso_caduca: null}).eq("id", d.id);
+      if (e) fallo(e, "No se pudo alargar"); else aviso("Demo alargada hasta el " + fL(fechaISO(f)));
+      await cargar();
+    });
     m.querySelectorAll("[data-inst-modo]").forEach(b => b.onclick = () => { modo = b.dataset.instModo; try { localStorage.setItem("cdv_inst_modo", modo); } catch (e) {} render(); });
     m.querySelectorAll("[data-inst-bajas]").forEach(b => b.onclick = () => { verBajas = !verBajas; render(); });
     m.querySelectorAll("[data-inst-cuota]").forEach(b => b.onclick = async () => {
