@@ -15,6 +15,10 @@ s = s.replace("<title>", "<title>Demo · ");
 // La demo no lleva las demos personales del CRM real (enlaces y seguimiento de clientes)
 if (!s.includes('<script src="/crm/demos.js?v=1"></script>')) throw new Error("No encuentro demos.js");
 s = s.replace(/\n<script src="\/crm\/demos\.js\?v=\d+"><\/script>/, "");
+// «Instalaciones» es control interno de CDV by JCerezo: no va en la demo ni en los CRM que se venden
+if (!/<script src="\/crm\/instalaciones\.js\?v=\d+"><\/script>/.test(s)) throw new Error("No encuentro instalaciones.js");
+s = s.replace(/\n<script src="\/crm\/instalaciones\.js\?v=\d+"><\/script>/, "").replace(/\n *<button data-vista="instalaciones"[^\n]*/g, "").replace(/\n[^\n]*(?:instalacionesAvisos|cargarInstalaciones|vInstalaciones|enlazarInstalaciones)[^\n]*/g, "");
+if (/crm_instalaciones|vInstalaciones|"instalaciones"|crm\/instalaciones\.js/.test(s)) throw new Error("La demo no debe llevar Instalaciones");
 // En la demo, el tipo de cliente se elige entre los que ya tienen los leads del proyecto
 const tv = "const tiposDe = (proyId) => TIPOS_CLIENTE[proyId] || [];";
 if (!s.includes(tv)) throw new Error("No encuentro tiposDe");
